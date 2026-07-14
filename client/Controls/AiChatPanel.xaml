@@ -1,0 +1,145 @@
+<UserControl x:Class="GameMemTool.Controls.AiChatPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             MinWidth="280">
+    <Grid x:Name="RootGrid" AllowDrop="True"
+          DragOver="RootGrid_DragOver" DragLeave="RootGrid_DragLeave" Drop="RootGrid_Drop">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="3" Height="14" Background="{StaticResource CeAccent}" CornerRadius="1"
+                        Margin="0,0,6,0" VerticalAlignment="Center"/>
+                <TextBlock Text="AI 助手" Style="{StaticResource CePanelSectionTitleStyle}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock x:Name="TxtDropHint" FontSize="10" Foreground="Gray" VerticalAlignment="Center"
+                           Text="拖入地址列表项" Visibility="Collapsed" Margin="0,0,8,0"/>
+                <Button x:Name="BtnCopyAllChat" Content="复制全部对话" Style="{StaticResource CeToolbarButtonStyle}"
+                        Padding="8,2" FontSize="11" Click="BtnCopyAllChat_Click" Margin="0,0,4,0"
+                        ToolTip="复制全部对话 (Ctrl+Shift+C)"/>
+                <Button x:Name="BtnResetChat" Content="重置对话" Style="{StaticResource CeToolbarButtonStyle}"
+                        Padding="8,2" FontSize="11" Click="BtnResetChat_Click"
+                        ToolTip="清空历史上下文，重新开始对话"/>
+            </StackPanel>
+        </Grid>
+
+        <Expander x:Name="ExpContext" Grid.Row="1" Header="上下文摘要" IsExpanded="False"
+                  Margin="0,0,0,4" MaxHeight="100">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBox x:Name="TxtContextSummary" IsReadOnly="True" TextWrapping="Wrap"
+                         BorderThickness="0" Background="Transparent" FontSize="10"/>
+            </ScrollViewer>
+        </Expander>
+
+        <Border Grid.Row="2" Background="White" BorderBrush="#B8B8B8" BorderThickness="1"
+                CornerRadius="4" Padding="2">
+            <ScrollViewer x:Name="ChatScroll"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto"
+                          Focusable="True"
+                          PreviewKeyDown="ChatScroll_PreviewKeyDown">
+                <ItemsControl x:Name="MessagesItems" Margin="2">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="2,1" Padding="6,4" CornerRadius="4"
+                                    Background="{Binding BubbleBrush}">
+                                <TextBox Text="{Binding Text}" TextWrapping="Wrap"
+                                         FontSize="{Binding FontSize}"
+                                         FontFamily="{Binding FontFamily}"
+                                         IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                                         Focusable="True" Cursor="IBeam"
+                                         PreviewMouseDown="BubbleText_PreviewMouseDown"
+                                         PreviewKeyDown="BubbleText_PreviewKeyDown">
+                                    <TextBox.Style>
+                                        <Style TargetType="TextBox">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsRoundInfo}" Value="True">
+                                                    <Setter Property="FontStyle" Value="Italic"/>
+                                                    <Setter Property="Foreground" Value="#555"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBox.Style>
+                                    <TextBox.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="复制" Click="CopyBubbleText_Click"/>
+                                            <MenuItem Header="加入地址列表" Click="AddBubbleToAddressList_Click"/>
+                                        </ContextMenu>
+                                    </TextBox.ContextMenu>
+                                </TextBox>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                      Margin="0,4,0,0" MaxHeight="72">
+            <WrapPanel>
+                <Button Content="查地址" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipQueryAddr_Click"/>
+                <Button Content="修改向导" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipModWizard_Click"/>
+                <Button Content="锁金币" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipSaveGoldMods_Click"/>
+                <Button Content="多倍收入" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipIncomeMultiplier_Click"/>
+                <Button Content="写断点" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipWriteBpTrace_Click"/>
+                <Button Content="为什么改不了" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipDiagnose_Click"/>
+                <Button Content="保存到修改器" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipSaveToMod_Click"/>
+                <Button Content="列出修改器" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipListMods_Click"/>
+                <Button Content="应用修改器" Style="{StaticResource CeAiChipButtonStyle}" Click="ChipApplyMods_Click"/>
+            </WrapPanel>
+        </ScrollViewer>
+
+        <Border x:Name="WriteConfirmPanel" Grid.Row="4" Visibility="Collapsed"
+                Background="#FFF8E1" BorderBrush="#FFB300" BorderThickness="1"
+                CornerRadius="4" Padding="6,4" Margin="0,4,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtWriteConfirm" TextWrapping="Wrap" FontSize="11" VerticalAlignment="Center"/>
+                <Button x:Name="BtnConfirmWrite" Grid.Column="1" Content="确认写入" Margin="6,0,0,0"
+                        Style="{StaticResource CeToolbarButtonStyle}" Padding="8,2" FontSize="11"
+                        Click="BtnConfirmWrite_Click"/>
+                <Button x:Name="BtnCancelWrite" Grid.Column="2" Content="取消" Margin="4,0,0,0"
+                        Style="{StaticResource CeToolbarButtonStyle}" Padding="8,2" FontSize="11"
+                        Click="BtnCancelWrite_Click"/>
+            </Grid>
+        </Border>
+
+        <Button x:Name="BtnExecutePlan" Grid.Row="5" Content="执行计划" Style="{StaticResource CeToolbarButtonStyle}"
+                Margin="0,2,0,0" Padding="6,2" FontSize="11" Visibility="Collapsed" Click="BtnExecutePlan_Click"/>
+
+        <Button x:Name="BtnContinue" Grid.Row="6" Content="继续执行" Style="{StaticResource CeToolbarButtonStyle}"
+                Margin="0,2,0,0" Padding="6,2" FontSize="11" Visibility="Collapsed" Click="BtnContinue_Click"/>
+
+        <Grid Grid.Row="7" Margin="0,4,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="TxtInput" Grid.Column="0" Height="44" MinHeight="44" MaxHeight="44"
+                     Style="{StaticResource CeInputFieldStyle}"
+                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                     AcceptsReturn="True" TextWrapping="Wrap" FontSize="12"
+                     PreviewKeyDown="TxtInput_PreviewKeyDown"/>
+            <Button x:Name="BtnStop" Grid.Column="1" Content="停止" Style="{StaticResource CeToolbarButtonStyle}"
+                    Width="52" Margin="4,0,0,0" FontSize="11" Visibility="Collapsed" Click="BtnStop_Click"/>
+            <Button x:Name="BtnSend" Grid.Column="2" Content="↵" Style="{StaticResource CeToolbarButtonStyle}"
+                    Width="36" MinWidth="36" Margin="4,0,0,0" FontSize="16" FontWeight="SemiBold"
+                    ToolTip="发送 (Enter)" Click="BtnSend_Click"/>
+        </Grid>
+    </Grid>
+</UserControl>

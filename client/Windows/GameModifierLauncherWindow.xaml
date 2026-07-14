@@ -1,0 +1,21 @@
+<Window x:Class="GameMemTool.Windows.GameModifierLauncherWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="游戏修改器" Height="400" Width="480" MinWidth="400" MinHeight="320"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="打开" Width="56" Click="BtnOpen_Click"/>
+            <Button Content="新建" Width="56" Margin="6,0,0,0" Click="BtnNew_Click"/>
+            <Button Content="删除" Width="56" Margin="6,0,0,0" Click="BtnDelete_Click"/>
+            <Button Content="导出" Width="56" Margin="6,0,0,0" Click="BtnExport_Click"/>
+            <Button Content="导入" Width="56" Margin="6,0,0,0" Click="BtnImport_Click"/>
+            <Button Content="从地址列表导入" Width="108" Margin="6,0,0,0" Click="BtnImportFromList_Click"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="TxtHint" Margin="0,8,0,0" Foreground="Gray"
+                   TextWrapping="Wrap" Text="选择游戏后点「打开」，或双击列表项。Ctrl/Shift 可多选后「导出」；「导入」可加载 JSON 配置（可跨电脑使用）。"/>
+        <ListBox x:Name="LstGames" DisplayMemberPath="DisplayName" SelectionMode="Extended"
+                 MouseDoubleClick="LstGames_MouseDoubleClick"
+                 SelectionChanged="LstGames_SelectionChanged"/>
+    </DockPanel>
+</Window>

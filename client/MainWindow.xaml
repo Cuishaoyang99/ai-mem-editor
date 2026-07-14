@@ -1,0 +1,362 @@
+﻿<Window x:Class="GameMemTool.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:GameMemTool.Controls"
+        xmlns:ht="clr-namespace:GameMemTool.Help"
+        xmlns:conv="clr-namespace:GameMemTool.Converters"
+        xmlns:native="clr-namespace:GameMemTool.Native"
+        Title="AI游戏内存修改工具" Height="720" Width="1000" MinWidth="860" MinHeight="600"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+    <DockPanel>
+        <!-- Menu -->
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="文件(_F)">
+                <MenuItem Header="加载进程..." Click="BtnOpenProcess_Click"/>
+                <Separator/>
+                <MenuItem Header="退出" Click="MenuExit_Click"/>
+            </MenuItem>
+            <MenuItem Header="工具(_T)">
+                <MenuItem Header="AI 设置..." Click="MenuAiSettings_Click"/>
+                <MenuItem Header="AI 助手（独立窗口）..." Click="MenuAiChatPopup_Click"/>
+                <MenuItem Header="热键设置..." Click="MenuHotkeySettings_Click"/>
+                <MenuItem Header="已存修改器..." Click="MenuGameModifier_Click"/>
+            </MenuItem>
+            <MenuItem Header="帮助(_H)">
+                <MenuItem Header="界面说明..." Click="MenuHelpOverview_Click"/>
+            </MenuItem>
+            <MenuItem x:Name="BtnHelpToggle" Style="{StaticResource CeHelpMenuItemStyle}"
+                      Click="BtnHelpToggle_Click"/>
+        </Menu>
+
+        <!-- Top process bar (CE style) -->
+        <Border DockPanel.Dock="Top" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1" Padding="8,5" Background="#FAFAFA">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BtnOpenProcess" Grid.Column="0" Style="{StaticResource CeOpenProcessButtonStyle}"
+                        Click="BtnOpenProcess_Click"
+                        ctrl:HelpTooltipBehavior.HelpTitle="加载进程"
+                        ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.OpenProcess}">
+                    <StackPanel Orientation="Horizontal">
+                        <Image x:Name="ImgProcessIcon" Width="16" Height="16" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="TxtProcessLabel" Text="加载进程" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="BtnPauseProcess" Grid.Column="1" Content="暂停" Width="56" Margin="8,0,0,0"
+                        Style="{StaticResource CeToolbarButtonStyle}"
+                        Click="BtnPauseProcess_Click"
+                        ctrl:HelpTooltipBehavior.HelpTitle="暂停进程"
+                        ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.PauseProcess}"/>
+                <TextBlock x:Name="TxtStatus" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,8,0"
+                           Foreground="#006600" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <Button x:Name="BtnOpenGameModifier" Grid.Column="3" Content="已存修改器" MinWidth="92"
+                        Style="{StaticResource CeToolbarButtonStyle}"
+                        Click="BtnOpenGameModifier_Click"
+                        ctrl:HelpTooltipBehavior.HelpTitle="已存修改器"
+                        ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.GameModifier}"/>
+                <Button x:Name="BtnOpenAiChat" Grid.Column="4" Content="AI助手" Width="60" Margin="4,0,0,0"
+                        Style="{StaticResource CeToolbarButtonStyle}"
+                        Click="BtnOpenAiChat_Click"
+                        ctrl:HelpTooltipBehavior.HelpTitle="AI 助手"
+                        ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.OpenAiChat}"/>
+            </Grid>
+        </Border>
+
+        <!-- Main: top scan+found | bottom address | right AI -->
+        <Grid Margin="6">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="6*" MinHeight="120"/>
+                <RowDefinition Height="4"/>
+                <RowDefinition Height="4*" MinHeight="80"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="6*" MinWidth="400"/>
+                <ColumnDefinition x:Name="ColAiSplitter" Width="2"/>
+                <ColumnDefinition x:Name="ColAiPanel" Width="4*" MinWidth="280"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Top row: scan 4* + found 6* within left 6* column -->
+            <Grid Grid.Row="0" Grid.Column="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4*" MinWidth="200"/>
+                    <ColumnDefinition Width="4"/>
+                    <ColumnDefinition Width="6*" MinWidth="200"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" VerticalAlignment="Stretch"
+                        Style="{StaticResource CePanelChromeStyle}">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                        <Border Width="3" Height="14" Background="{StaticResource CeAccent}" CornerRadius="1"
+                                Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="内存扫描" Style="{StaticResource CePanelSectionTitleStyle}"/>
+                    </StackPanel>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TxtScanValueLabel" Text="数值:" VerticalAlignment="Center"/>
+                        <TextBox x:Name="TxtScanValue" Grid.Column="1" Margin="4,0,0,0" Text="100"
+                                 Style="{StaticResource CeInputFieldStyle}"
+                                 ToolTip="数值或字符串/AOB 特征码（依类型而定）"
+                                 ctrl:HelpTooltipBehavior.HelpTitle="扫描数值"
+                                 ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ScanValue}"/>
+                    </Grid>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="类型:" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="CmbValueType" Grid.Column="1" Margin="4,0,0,0" SelectedIndex="3"
+                                  Style="{StaticResource CeInputComboStyle}"
+                                  ctrl:HelpTooltipBehavior.HelpTitle="数值类型"
+                                  ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ValueType}">
+                            <ComboBoxItem Content="全部"/>
+                            <ComboBoxItem Content="1 字节"/>
+                            <ComboBoxItem Content="2 字节"/>
+                            <ComboBoxItem Content="4 字节"/>
+                            <ComboBoxItem Content="8 字节"/>
+                            <ComboBoxItem Content="Float"/>
+                            <ComboBoxItem Content="Double"/>
+                            <ComboBoxItem Content="字符串 UTF-8"/>
+                            <ComboBoxItem Content="字符串 UTF-16"/>
+                            <ComboBoxItem Content="AOB / 字节数组"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="扫描:" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="CmbScanMode" Grid.Column="1" Margin="4,0,0,0" SelectedIndex="0"
+                                  Style="{StaticResource CeInputComboStyle}"
+                                  ctrl:HelpTooltipBehavior.HelpTitle="扫描类型"
+                                  ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ScanType}">
+                            <ComboBoxItem Content="精确数值" Tag="new:Exact"/>
+                            <ComboBoxItem Content="未知初始数值" Tag="new:Fuzzy"/>
+                            <ComboBoxItem Content="加密扫描" Tag="new:Encrypted"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Button x:Name="BtnScan" Grid.Row="0" Grid.Column="0" Content="新扫描"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Click="BtnScan_Click"
+                                ctrl:HelpTooltipBehavior.HelpTitle="新扫描"
+                                ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.NewScan}"/>
+                        <Button x:Name="BtnNextScan" Grid.Row="0" Grid.Column="2" Content="下一扫"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Click="BtnNextScan_Click"
+                                ctrl:HelpTooltipBehavior.HelpTitle="下一扫"
+                                ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.NextScan}"/>
+                        <Button x:Name="BtnUndoScan" Grid.Row="1" Grid.Column="0" Content="撤销扫描"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Click="BtnUndoScan_Click"
+                                ctrl:HelpTooltipBehavior.HelpTitle="撤销扫描"
+                                ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.UndoScan}"/>
+                        <Button x:Name="BtnEncScan" Grid.Row="1" Grid.Column="2" Content="加密扫描"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Click="BtnEncScan_Click"
+                                ctrl:HelpTooltipBehavior.HelpTitle="加密扫描"
+                                ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.EncScan}"/>
+                    </Grid>
+
+                    <Button x:Name="BtnCancelScan" DockPanel.Dock="Top" Content="取消扫描" Margin="0,4,0,0"
+                            Style="{StaticResource CeToolbarButtonStyle}"
+                            Click="BtnCancelScan_Click"
+                            ctrl:HelpTooltipBehavior.HelpTitle="取消扫描"
+                            ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.CancelScan}"/>
+                    <ProgressBar x:Name="ScanProgress" DockPanel.Dock="Top" Height="16" Margin="0,8,0,4"
+                                 Minimum="0" Maximum="100" Foreground="{StaticResource CeAccent}"/>
+                    <TextBlock x:Name="TxtScanStatus" DockPanel.Dock="Top" TextWrapping="Wrap"
+                               Foreground="{StaticResource CeMutedText}"/>
+                </DockPanel>
+                </Border>
+
+                <GridSplitter Grid.Column="1" Width="2" HorizontalAlignment="Stretch"
+                              Background="Transparent" ResizeDirection="Columns"/>
+
+                <!-- Found -->
+                <Border Grid.Column="2" Style="{StaticResource CePanelChromeStyle}">
+                <DockPanel LastChildFill="True">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" LastChildFill="True">
+                        <Button x:Name="BtnAddToList" DockPanel.Dock="Right" Content="加入列表" MinWidth="68"
+                                Style="{StaticResource CeToolbarButtonStyle}"
+                                Click="BtnAddToList_Click"
+                                ctrl:HelpTooltipBehavior.HelpTitle="加入列表"
+                                ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.AddToAddressList}"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="3" Height="14" Background="{StaticResource CeAccent}" CornerRadius="1"
+                                    Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Found:" Style="{StaticResource CePanelSectionTitleStyle}"/>
+                            <TextBlock x:Name="TxtFoundCount" Text="0" FontWeight="SemiBold" Margin="4,0,0,0"
+                                       VerticalAlignment="Center" Foreground="{StaticResource CeAccent}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DataGrid x:Name="GridResults" Style="{StaticResource CeEditableDataGridStyle}"
+                              AutoGenerateColumns="False" SelectionMode="Extended"
+                              HorizontalScrollBarVisibility="Auto"
+                              EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              BeginningEdit="GridResults_BeginningEdit"
+                              CellEditEnding="GridResults_CellEditEnding"
+                              PreviewMouseDoubleClick="GridResults_PreviewMouseDoubleClick"
+                              PreviewMouseLeftButtonDown="GridResults_PreviewMouseLeftButtonDown"
+                              MouseMove="GridResults_MouseMove"
+                              ctrl:HelpTooltipBehavior.HelpTitle="Found 列表"
+                              ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.FoundList}">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="添加到地址列表" Click="FoundAddToAddressList_Click"/>
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="地址" Binding="{Binding AddressHex}" Width="*" MinWidth="88" IsReadOnly="True">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip" Value="{Binding AddressHex}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="数值" Binding="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}" Width="72" MinWidth="56"/>
+                            <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="56" MinWidth="44" IsReadOnly="True"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+                </Border>
+            </Grid>
+
+            <GridSplitter Grid.Row="1" Grid.Column="0" Height="2"
+                          HorizontalAlignment="Stretch" Background="Transparent" ResizeDirection="Rows"/>
+
+            <!-- Bottom: address list -->
+            <Border x:Name="AddressListPanel" Grid.Row="2" Grid.Column="0"
+                    Style="{StaticResource CePanelChromeStyle}"
+                    AllowDrop="True"
+                    DragOver="AddressListPanel_DragOver" DragLeave="AddressListPanel_DragLeave"
+                    Drop="AddressListPanel_Drop">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,4">
+                            <Border Width="3" Height="14" Background="{StaticResource CeAccent}" CornerRadius="1"
+                                    Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="地址列表:" Style="{StaticResource CePanelSectionTitleStyle}"/>
+                            <TextBlock x:Name="TxtAddressListCount" Text="0" FontWeight="SemiBold" FontSize="13"
+                                       Margin="4,0,10,0" VerticalAlignment="Center" Foreground="{StaticResource CeAccent}"/>
+                            <Button x:Name="BtnSelectAllAddressList" Content="全选" Style="{StaticResource CeToolbarButtonStyle}"
+                                    Click="BtnSelectAllAddressList_Click"
+                                    ctrl:HelpTooltipBehavior.HelpTitle="全选地址"
+                                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.SelectAllAddressList}"/>
+                            <Button x:Name="BtnRemoveFromList" Content="删除" Style="{StaticResource CeToolbarDangerButtonStyle}"
+                                    Click="BtnRemoveFromList_Click"
+                                    ctrl:HelpTooltipBehavior.HelpTitle="删除选中"
+                                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.RemoveFromAddressList}"/>
+                            <Button x:Name="BtnClearAddressList" Content="清空" Style="{StaticResource CeToolbarDangerButtonStyle}"
+                                    Click="BtnClearAddressList_Click"
+                                    ctrl:HelpTooltipBehavior.HelpTitle="清空地址列表"
+                                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ClearAddressList}"/>
+                            <Border Style="{StaticResource CeToolbarSeparatorStyle}"/>
+                            <Button x:Name="BtnImportAddress" Content="导入" Style="{StaticResource CeToolbarButtonStyle}"
+                                    Click="BtnImportAddress_Click"
+                                    ctrl:HelpTooltipBehavior.HelpTitle="导入地址"
+                                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ImportAddress}"/>
+                            <Button x:Name="BtnSendAddressToAi" Content="问AI" Style="{StaticResource CeToolbarButtonStyle}"
+                                    Click="BtnSendAddressToAi_Click"
+                                    ctrl:HelpTooltipBehavior.HelpTitle="问 AI"
+                                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.SendAddressToAi}"/>
+                        </StackPanel>
+                        <DataGrid x:Name="GridAddressList" Style="{StaticResource CeEditableDataGridStyle}"
+                                  AutoGenerateColumns="False" SelectionMode="Extended"
+                                  FrozenColumnCount="1" CanUserReorderColumns="False"
+                                  EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
+                                  BeginningEdit="GridAddressList_BeginningEdit"
+                                  CellEditEnding="GridAddressList_CellEditEnding"
+                                  PreviewMouseDoubleClick="GridAddressList_PreviewMouseDoubleClick"
+                                  PreviewMouseLeftButtonDown="GridAddressList_PreviewMouseLeftButtonDown"
+                                  PreviewMouseRightButtonDown="GridAddressList_PreviewMouseRightButtonDown"
+                                  ContextMenuOpening="GridAddressList_ContextMenuOpening"
+                                  SelectionChanged="GridAddressList_SelectionChanged"
+                                  MouseMove="GridAddressList_MouseMove"
+                                  ctrl:HelpTooltipBehavior.HelpTitle="地址列表"
+                                  ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.AddressList}">
+                            <DataGrid.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem x:Name="AddrCtxEditValue" Header="修改数值…" Click="AddrCtxEditValue_Click"/>
+                                    <MenuItem x:Name="AddrCtxApplyMemory" Header="应用到内存" Click="AddrCtxApplyMemory_Click"/>
+                                    <MenuItem x:Name="AddrCtxRefreshValue" Header="从内存刷新" Click="AddrCtxRefreshValue_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="AddrCtxMemoryView" Header="查看内存" Click="AddrCtxMemoryView_Click"/>
+                                    <MenuItem x:Name="AddrCtxCopyAddress" Header="复制地址" Click="AddrCtxCopyAddress_Click"/>
+                                    <MenuItem x:Name="AddrCtxCopyLine" Header="复制地址与数值" Click="AddrCtxCopyLine_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="AddrCtxAskAi" Header="问 AI（分析地址）" Click="AddrCtxAskAi_Click"/>
+                                    <MenuItem x:Name="AddrCtxAskWhy" Header="为什么改不了" Click="AddrCtxAskWhy_Click"/>
+                                    <MenuItem x:Name="AddrCtxFillAi" Header="填入 AI 输入框" Click="AddrCtxFillAi_Click"/>
+                                    <MenuItem x:Name="AddrCtxSaveMod" Header="保存到修改器" Click="AddrCtxSaveMod_Click"/>
+                                    <MenuItem x:Name="AddrCtxAskStable" Header="推荐稳定修改方案" Click="AddrCtxAskStable_Click"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="AddrCtxDelete" Header="删除选中" Click="AddrCtxDelete_Click"/>
+                                </ContextMenu>
+                            </DataGrid.ContextMenu>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="锁定" Width="40" MinWidth="40" IsReadOnly="True">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding LockDisplay}" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" FontSize="13" Padding="2,0"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="地址" Binding="{Binding AddressHex}" Width="90" MinWidth="80" IsReadOnly="True"/>
+                                <DataGridComboBoxColumn Header="类型" Width="56"
+                                                        SelectedItemBinding="{Binding ValueType, UpdateSourceTrigger=PropertyChanged}">
+                                    <DataGridComboBoxColumn.ElementStyle>
+                                        <Style TargetType="ComboBox">
+                                            <Setter Property="ItemsSource" Value="{x:Static conv:GmeValueTypeConverter.AllTypes}"/>
+                                        </Style>
+                                    </DataGridComboBoxColumn.ElementStyle>
+                                    <DataGridComboBoxColumn.EditingElementStyle>
+                                        <Style TargetType="ComboBox">
+                                            <Setter Property="ItemsSource" Value="{x:Static conv:GmeValueTypeConverter.AllTypes}"/>
+                                        </Style>
+                                    </DataGridComboBoxColumn.EditingElementStyle>
+                                </DataGridComboBoxColumn>
+                                <DataGridTextColumn Header="数值" Binding="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}" Width="72" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="描述" Binding="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+            </Border>
+
+            <GridSplitter x:Name="AiPanelSplitter" Grid.Row="0" Grid.Column="1" Grid.RowSpan="3" Width="2"
+                          HorizontalAlignment="Stretch" Background="Transparent"
+                          ResizeDirection="Columns"
+                          DragCompleted="AiPanelSplitter_DragCompleted"/>
+
+            <Border Grid.Row="0" Grid.Column="2" Grid.RowSpan="3" Style="{StaticResource CePanelChromeStyle}">
+                <ctrl:AiChatPanel x:Name="AiPanel"/>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

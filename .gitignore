@@ -1,0 +1,25 @@
+# Build outputs
+client/bin/
+client/obj/
+bin/
+engine/build-manual-x64/
+engine/build-manual-x86/
+hook/build-x64/
+hook/build-x86/
+
+# IDE
+.idea/
+.vs/
+*.user
+*.suo
+*.sln.docstates
+
+migration-backup/
+*.zip
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Secrets — never commit API keys
+**/ai_config.json

@@ -1,0 +1,25 @@
+<UserControl x:Class="GameMemTool.Controls.ToggleSwitch"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root" Width="48" Height="24" Cursor="Hand"
+             Focusable="True" Background="Transparent"
+             MouseLeftButtonDown="Root_MouseLeftButtonDown"
+             KeyDown="Root_KeyDown">
+    <Grid>
+        <Border x:Name="Track" CornerRadius="12" Background="#C8C8C8" BorderBrush="#B0B0B0" BorderThickness="1">
+            <Grid>
+                <TextBlock x:Name="TxtOff" Text="关" FontSize="10" Foreground="#888"
+                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBlock x:Name="TxtOn" Text="开" FontSize="10" Foreground="White"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0"/>
+            </Grid>
+        </Border>
+        <Border x:Name="Thumb" Width="20" Height="20" CornerRadius="10"
+                Background="White" BorderBrush="#A0A0A0" BorderThickness="1"
+                HorizontalAlignment="Left" Margin="2,0,0,0" VerticalAlignment="Center">
+            <Border.Effect>
+                <DropShadowEffect ShadowDepth="1" BlurRadius="2" Opacity="0.25" Direction="270"/>
+            </Border.Effect>
+        </Border>
+    </Grid>
+</UserControl>

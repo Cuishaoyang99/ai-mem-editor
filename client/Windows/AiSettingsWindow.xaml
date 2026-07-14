@@ -1,0 +1,108 @@
+<Window x:Class="GameMemTool.Windows.AiSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="AI 设置" Height="540" Width="500"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="Gray"
+                   Text="DeepSeek API Key 仅保存在本机 AppData，请勿分享。需在 deepseek.com 申请 API Key。"/>
+
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="API Key:" VerticalAlignment="Center"/>
+            <PasswordBox x:Name="PwdApiKey" Grid.Column="1" Margin="4,0,0,0"/>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="模型:" VerticalAlignment="Center"/>
+            <ComboBox x:Name="CmbModel" Grid.Column="1" Margin="4,0,0,0" IsEditable="True">
+                <ComboBoxItem Content="deepseek-chat" IsSelected="True"/>
+                <ComboBoxItem Content="deepseek-reasoner"/>
+                <ComboBoxItem Content="deepseek-coder"/>
+            </ComboBox>
+        </Grid>
+
+        <Grid Grid.Row="3" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Base URL:" VerticalAlignment="Center"/>
+            <TextBox x:Name="TxtBaseUrl" Grid.Column="1" Margin="4,0,0,0" Text="https://api.deepseek.com"/>
+        </Grid>
+
+        <Grid Grid.Row="4" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="代理:" VerticalAlignment="Center"/>
+            <TextBox x:Name="TxtProxyUrl" Grid.Column="1" Margin="4,0,4,0"
+                     ToolTip="HTTP 代理，如 http://127.0.0.1:7890（不要用 https://）"/>
+            <Button x:Name="BtnFillSystemProxy" Grid.Column="2" Content="填入系统代理" Padding="6,2"
+                    Click="BtnFillSystemProxy_Click"/>
+        </Grid>
+
+        <TextBlock Grid.Row="5" TextWrapping="Wrap" Margin="94,0,0,8" Foreground="Gray" FontSize="11"
+                   Text="常用：Clash http://127.0.0.1:7890 · v2rayN http://127.0.0.1:10809。无 Clash 时可留空代理，用下方「测试（无代理）」确认直连。管理员运行时不走系统代理，需手动填写。"/>
+
+        <Grid Grid.Row="6" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="工具轮次:" VerticalAlignment="Top" Margin="0,4,0,0"/>
+            <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                <TextBox x:Name="TxtMaxToolRounds" Text="32" Width="80" HorizontalAlignment="Left"
+                         ToolTip="AI 单次任务最多自动调用工具的次数（4–32）"/>
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11" Margin="0,4,0,0"
+                           Text="越大越能完成复杂任务，但更慢、更耗 API。对话中 [轮次] 显示进度；达限后点「继续执行」。"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="7" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="90"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="采样上限:" VerticalAlignment="Center"/>
+            <TextBox x:Name="TxtMaxSamples" Grid.Column="1" Margin="4,0,0,0" Text="80" Width="80" HorizontalAlignment="Left"/>
+        </Grid>
+
+        <CheckBox x:Name="ChkTwoPhasePlan" Grid.Row="8" Margin="94,0,0,8"
+                  Content="两阶段：首轮仅输出计划，确认后再执行工具"
+                  ToolTip="复杂任务先出 JSON 计划，在对话中点「执行计划」再调工具"/>
+
+        <TextBlock x:Name="TxtTestStatus" Grid.Row="9" TextWrapping="Wrap" VerticalAlignment="Top" Foreground="Gray" MinHeight="36"/>
+
+        <StackPanel Grid.Row="11" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="BtnTestDirect" Content="测试（无代理）" Padding="6,2" Margin="0,0,6,0" Click="BtnTestDirect_Click"/>
+            <Button x:Name="BtnTestProxy" Content="测试（使用代理）" Padding="6,2" Margin="0,0,6,0" Click="BtnTestProxy_Click"/>
+            <Button x:Name="BtnSave" Content="保存" Width="70" Margin="0,0,8,0" IsDefault="True" Click="BtnSave_Click"/>
+            <Button Content="取消" Width="70" IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>

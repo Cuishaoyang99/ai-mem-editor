@@ -1,0 +1,29 @@
+<Window x:Class="GameMemTool.Windows.AddressValueEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="修改数值" Height="220" Width="400" MinWidth="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TxtSummary" Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+        <TextBlock Grid.Row="1" Text="新数值:" Margin="0,0,0,4"/>
+        <TextBox x:Name="TxtNewValue" Grid.Row="2" Margin="0,0,0,8" FontSize="14"
+                 KeyDown="TxtNewValue_KeyDown"/>
+
+        <TextBlock Grid.Row="3" TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                   Text="确定后将写入游戏内存并更新地址列表中的数值列。" VerticalAlignment="Top"/>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="BtnOk" Content="确定" Width="72" Margin="0,0,8,0" IsDefault="True" Click="BtnOk_Click"/>
+            <Button Content="取消" Width="72" IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>

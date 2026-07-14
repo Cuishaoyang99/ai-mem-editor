@@ -1,0 +1,20 @@
+<Window x:Class="GameMemTool.Windows.HotkeySettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="热键设置" Height="360" Width="480" WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="恢复默认" Width="80" Margin="0,0,8,0" Click="BtnReset_Click"/>
+            <Button Content="保存" Width="72" IsDefault="True" Click="BtnSave_Click"/>
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Top" Text="全局热键（Ctrl+Shift+字母）。修改后点保存生效。"
+                   TextWrapping="Wrap" Foreground="Gray" Margin="0,0,0,8"/>
+        <DataGrid x:Name="GridHotkeys" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="功能" Binding="{Binding Label}" Width="*"/>
+                <DataGridTextColumn Header="热键" Binding="{Binding HotkeyText}" Width="160"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

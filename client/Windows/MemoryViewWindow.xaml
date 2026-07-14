@@ -1,0 +1,31 @@
+<Window x:Class="GameMemTool.Windows.MemoryViewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:GameMemTool.Controls"
+        xmlns:ht="clr-namespace:GameMemTool.Help"
+        Title="内存查看" Height="420" Width="640" MinWidth="480" MinHeight="280"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Closing="Window_Closing">
+    <DockPanel Margin="8">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBlock Text="地址:" VerticalAlignment="Center"/>
+            <TextBox x:Name="TxtMemAddr" Width="140" Margin="4,0,4,0" Text="0"
+                     ctrl:HelpTooltipBehavior.HelpTitle="内存地址"
+                     ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.MemAddr}"/>
+            <Button x:Name="BtnMemGo" Content="跳转" Width="50" Click="BtnMemGo_Click"
+                    ctrl:HelpTooltipBehavior.HelpTitle="内存查看"
+                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.MemView}"/>
+            <Button x:Name="BtnMemRefresh" Content="刷新" Width="50" Margin="4,0,0,0" Click="BtnMemRefresh_Click"
+                    ctrl:HelpTooltipBehavior.HelpTitle="内存查看"
+                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.MemView}"/>
+            <Button x:Name="BtnWriteValue" Content="写入选中值" Width="90" Margin="8,0,0,0" Click="BtnWriteValue_Click"
+                    ctrl:HelpTooltipBehavior.HelpTitle="写入选中值"
+                    ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.WriteValue}"/>
+        </StackPanel>
+        <TextBox x:Name="TxtHexView" FontFamily="Consolas" FontSize="12"
+                 IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                 ctrl:HelpTooltipBehavior.HelpTitle="内存查看"
+                 ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.MemView}"/>
+    </DockPanel>
+</Window>
