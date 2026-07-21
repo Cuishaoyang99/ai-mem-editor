@@ -6,6 +6,11 @@ engine/build-manual-x64/
 engine/build-manual-x86/
 hook/build-x64/
 hook/build-x86/
+scripts/heap-gold-target/bin/
+scripts/heap-gold-target/build-x64/
+scripts/heap-gold-target/smoke-resolve/bin/
+scripts/heap-gold-target/smoke-resolve/obj/
+scripts/heap-gold-target/**/*.log
 
 # IDE
 .idea/

@@ -142,6 +142,7 @@ public partial class MainWindow : Window
                 return null;
             };
             _memoryViewWindow.GetScanValueText = () => TxtScanValue.Text;
+            _memoryViewWindow.GetAttachedProcessName = () => GetAttachedProcess()?.Name;
         }
         return _memoryViewWindow;
     }
@@ -478,7 +479,29 @@ public partial class MainWindow : Window
     public IReadOnlyList<ScanResultItem> GetFoundResults() => _foundResults.ToList();
 
     public uint GetScanFlagsForValue(GmeValueType type, string valueText) =>
-        GmeNative.GetScanFlags(type, valueText);
+        CollectUiScanFlags() | GmeNative.GetScanFlags(type, valueText);
+
+    public uint CollectUiScanFlags()
+    {
+        uint flags = 0;
+        if (ChkExcludeSystemModules.IsChecked == true)
+            flags |= (uint)GmeScanFlags.ExcludeSystemModules;
+        if (ChkScanWritable.IsChecked == true)
+            flags |= (uint)GmeScanFlags.Writable;
+        if (ChkScanPrivate.IsChecked == true)
+            flags |= (uint)GmeScanFlags.Private;
+        if (ChkScanImage.IsChecked == true)
+            flags |= (uint)GmeScanFlags.Image;
+
+        if (CmbScanMode.SelectedItem is ComboBoxItem { Tag: string tag })
+        {
+            if (tag is "new:ExactGt")
+                flags |= (uint)GmeScanFlags.CompareGreater;
+            else if (tag is "new:ExactLt")
+                flags |= (uint)GmeScanFlags.CompareLess;
+        }
+        return flags;
+    }
 
     public async Task WaitForScanCompleteAsync(CancellationToken ct = default)
     {
@@ -773,12 +796,14 @@ public partial class MainWindow : Window
         _scanComboIsNextPhase = false;
         CmbScanMode.Items.Clear();
         CmbScanMode.Items.Add(MakeScanItem("精确数值", "new:Exact"));
+        CmbScanMode.Items.Add(MakeScanItem("大于数值", "new:ExactGt"));
+        CmbScanMode.Items.Add(MakeScanItem("小于数值", "new:ExactLt"));
         CmbScanMode.Items.Add(MakeScanItem("未知初始数值", "new:Fuzzy"));
         CmbScanMode.Items.Add(MakeScanItem("加密扫描", "new:Encrypted"));
         CmbScanMode.SelectedIndex = select switch
         {
-            GmeScanMode.Fuzzy => 1,
-            GmeScanMode.Encrypted => 2,
+            GmeScanMode.Fuzzy => 3,
+            GmeScanMode.Encrypted => 4,
             _ => 0
         };
     }
@@ -1107,7 +1132,7 @@ public partial class MainWindow : Window
         }
 
         if (!GmeNative.GME_StartScan(mode, type, valueBytes, (uint)valueBytes.Length, 0,
-                GmeNative.GetScanFlags(type, TxtScanValue.Text.Trim())))
+                GetScanFlagsForValue(type, TxtScanValue.Text.Trim())))
         {
             ShowError("扫描启动失败: " + GmeNative.GetLastError());
             return;
@@ -1153,7 +1178,7 @@ public partial class MainWindow : Window
             return;
 
         if (!GmeNative.GME_NextScanEx(GmeFuzzyFilter.Changed, type, valueBytes, (uint)valueBytes.Length,
-                GmeNative.GetScanFlags(type, TxtScanValue.Text.Trim())))
+                GetScanFlagsForValue(type, TxtScanValue.Text.Trim())))
         {
             ShowError("下一扫失败: " + GmeNative.GetLastError());
             return;
@@ -1180,7 +1205,7 @@ public partial class MainWindow : Window
             return;
 
         if (!GmeNative.GME_StartScan(GmeScanMode.Encrypted, type, valueBytes, (uint)valueBytes.Length, 0,
-                GmeNative.GetScanFlags(type, TxtScanValue.Text.Trim())))
+                GetScanFlagsForValue(type, TxtScanValue.Text.Trim())))
         {
             ShowError("加密扫描失败: " + GmeNative.GetLastError());
             return;
@@ -1400,6 +1425,7 @@ public partial class MainWindow : Window
                     UpdateScanComboForState();
                     TxtScanStatus.Text = statusText;
                     _loadingResults = false;
+                    RecordScanHistory(count);
                 });
                 return;
             }
@@ -1435,7 +1461,28 @@ public partial class MainWindow : Window
                 UpdateScanComboForState();
                 TxtScanStatus.Text = statusText;
                 _loadingResults = false;
+                RecordScanHistory(count);
             });
+        });
+    }
+
+    private void RecordScanHistory(uint resultCount)
+    {
+        var proc = GetAttachedProcess();
+        if (proc == null || string.IsNullOrWhiteSpace(proc.Name)) return;
+        var mode = GmeScanMode.Exact;
+        if (GmeNative.GME_GetLastScanMode(out var m))
+            mode = m;
+        var type = GetSelectedValueType();
+        var value = TxtScanValue.Text.Trim();
+        var flags = GetScanFlagsForValue(type, value);
+        GameDataStore.RecordScanHistory(proc.Name, new ScanHistoryEntry
+        {
+            Mode = mode.ToString(),
+            ValueType = type.ToString(),
+            Value = value,
+            Flags = flags,
+            ResultCount = resultCount
         });
     }
 

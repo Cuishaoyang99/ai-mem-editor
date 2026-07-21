@@ -34,7 +34,7 @@ public sealed class AiToolPolicy
 
     {
 
-        "save_game_mod", "save_gold_mod_pack", "save_address_to_mod", "save_stable_mod"
+        "save_game_mod", "save_gold_mod_pack", "save_address_to_mod", "save_stable_mod", "save_speed_mod"
 
     };
 
@@ -256,15 +256,23 @@ public sealed class AiToolPolicy
 
             TryParseDataAddress(args, "address", out var heapLocateAddr) &&
 
-            AddressKindHelper.Classify(heapLocateAddr, out _, out _) == "heap" &&
-
-            !PointerChainTraceSession.TryGet(out _, out _, out _, out _))
+            AddressKindHelper.Classify(heapLocateAddr, out _, out _) == "heap")
 
         {
 
-            return "【堆地址须先溯源】请先 init_heap_trace，再走 trace_access_chain_step 或 start_display_trace；" +
+            var forceRetry = args.TryGetProperty("force_retry", out var frHeap) &&
 
-                   "完成指针链后再 save_game_mod(pointer)；勿对未溯源堆地址直接 locate_stable_address。";
+                             frHeap.ValueKind == JsonValueKind.True;
+
+            if (!forceRetry)
+
+            {
+
+                return "【堆地址禁止 locate】请 init_heap_trace → trace_access_chain_step / start_display_trace；" +
+
+                       "完成指针链后 save_game_mod(pointer)。确需 locate 时须 force_retry=true 并说明原因。";
+
+            }
 
         }
 

@@ -62,7 +62,10 @@ public class AiMemoryTools
         {
             address = Prop("string", "目标地址"),
             max_level = Prop("integer", "最大层级", 4),
-            max_offset = Prop("integer", "最大偏移", 4096)
+            max_offset = Prop("integer", "最大偏移", 4096),
+            purpose = Prop("string", "用途标签（category/user_goal）", ""),
+            category = Prop("string", "分组/用途", ""),
+            user_goal = Prop("string", "用户意图", "")
         }, ["address"]),
         Tool("aob_scan", "按特征码扫描模块", new
         {
@@ -88,11 +91,14 @@ public class AiMemoryTools
         }, ["func_address"]),
         Tool("start_debug_session", "启动调试会话（写断点 Find what writes 前需调用）", new { }),
         Tool("stop_debug_session", "停止调试会话并清除断点", new { }),
-        Tool("set_hw_breakpoint", "设置硬件断点（常用于 Find what writes）", new
+        Tool("set_hw_breakpoint", "设置硬件断点（默认 OneShot，命中后自动清除）", new
         {
             address = Prop("string", "监控地址十六进制"),
-            access = Prop("string", "read/write/readwrite", "write"),
-            slot = Prop("integer", "断点槽 0-3", 0)
+            access = Prop("string", "write/readwrite（read 等同 readwrite）", "write"),
+            slot = Prop("integer", "断点槽 0-3", 0),
+            one_shot = Prop("boolean", "命中后清除，默认 true", true),
+            size_bytes = Prop("integer", "1/2/4/8，默认按类型 4", 4),
+            value_type = Prop("string", "用于推断 size：Float/Double/Int32", "")
         }, ["address"]),
         Tool("wait_breakpoint", "等待断点命中（提示用户先在游戏中触发写入）", new
         {
@@ -120,12 +126,13 @@ public class AiMemoryTools
             mode = Prop("string", "access/display，默认按 session", "")
         }),
         Tool("trace_access_chain_continue", "继续向静态基址回溯（等同 trace_access_chain_step）", new { }),
-        Tool("verify_candidate", "验证候选真实地址是否回弹", new
+        Tool("verify_candidate", "验证候选真实地址：写入测试值后观察是否保持/回弹，并核对 proxy", new
         {
             candidate_address = Prop("string", "候选地址"),
             proxy_address = Prop("string", "显示地址，可留空", ""),
             value_type = Prop("string", "Float/Double", "Double"),
-            user_confirmed = Prop("boolean", "用户已改值并刷新 UI", false)
+            test_value = Prop("string", "测试写入值，可留空自动生成", ""),
+            user_confirmed = Prop("boolean", "true 时执行写入保持检测", false)
         }, ["candidate_address"]),
         Tool("verify_pointer_chain_restart", "重启后验证指针链", new
         {
@@ -262,19 +269,89 @@ public class AiMemoryTools
             prefer = Prop("string", "建议替代方案，逗号分隔"),
             block_auto_hook = Prop("boolean", "是否禁止 Hook 自动注入", true),
             process_name = Prop("string", "进程名，留空则用当前附加进程")
-        }, ["category", "message"])
+        }, ["category", "message"]),
+        Tool("infer_struct_layout", "根据多个地址/类型推断结构体布局（相对最小地址的偏移）", new
+        {
+            addresses = Prop("array", "元素: {address, type, fieldName?}", "[]"),
+            template_name = Prop("string", "可选模板名", ""),
+            save = Prop("boolean", "是否保存为 struct 模板", false),
+            process_name = Prop("string", "进程名")
+        }, ["addresses"]),
+        Tool("save_struct_template", "保存结构体字段模板到 structs.json", new
+        {
+            name = Prop("string", "模板名称"),
+            fields = Prop("array", "字段列表 {name, offset, type}", "[]"),
+            notes = Prop("string", "备注", ""),
+            process_name = Prop("string", "进程名")
+        }, ["name", "fields"]),
+        Tool("list_struct_templates", "列出已保存的结构体模板", new
+        {
+            process_name = Prop("string", "进程名")
+        }),
+        Tool("read_struct_fields", "按模板批量读取结构体字段", new
+        {
+            template_name = Prop("string", "模板名或 id"),
+            base_address = Prop("string", "结构体基址十六进制"),
+            process_name = Prop("string", "进程名")
+        }, ["template_name", "base_address"]),
+        Tool("write_struct_field", "写入结构体某字段", new
+        {
+            template_name = Prop("string", "模板名或 id"),
+            base_address = Prop("string", "基址"),
+            field_name = Prop("string", "字段名"),
+            value = Prop("string", "写入值"),
+            process_name = Prop("string", "进程名")
+        }, ["template_name", "base_address", "field_name", "value"]),
+        Tool("save_coord", "保存坐标点（XYZ 偏移或显式地址）", new
+        {
+            name = Prop("string", "坐标名称"),
+            template_name = Prop("string", "结构体模板，可留空", ""),
+            base_address = Prop("string", "基址，可留空", ""),
+            x_offset = Prop("string", "X 偏移", "0x0"),
+            y_offset = Prop("string", "Y 偏移", "0x4"),
+            z_offset = Prop("string", "Z 偏移", "0x8"),
+            x_address = Prop("string", "X 绝对地址，可留空", ""),
+            y_address = Prop("string", "Y 绝对地址，可留空", ""),
+            z_address = Prop("string", "Z 绝对地址，可留空", ""),
+            process_name = Prop("string", "进程名")
+        }, ["name"]),
+        Tool("teleport_to_coord", "写入 XYZ 浮点到已保存坐标或显式地址", new
+        {
+            coord_name = Prop("string", "已保存坐标名，可留空"),
+            x = Prop("number", "目标 X"),
+            y = Prop("number", "目标 Y"),
+            z = Prop("number", "目标 Z"),
+            x_address = Prop("string", "X 地址，coord_name 为空时使用", ""),
+            y_address = Prop("string", "Y 地址", ""),
+            z_address = Prop("string", "Z 地址", ""),
+            process_name = Prop("string", "进程名")
+        }, ["x", "y", "z"]),
+        Tool("save_speed_mod", "保存 timeScale 类 hook_func 修改项（默认 disabled，不即时注入）", new
+        {
+            name = Prop("string", "功能名，如 加速"),
+            user_goal = Prop("string", "用户意图摘要"),
+            aob_pattern = Prop("string", "函数 AOB"),
+            module = Prop("string", "模块名", ""),
+            multiplier = Prop("number", "timeScale 倍率", 2),
+            category = Prop("string", "分组", "系统"),
+            process_name = Prop("string", "进程名")
+        }, ["name", "user_goal", "aob_pattern"])
     ];
 
     public async Task<string> ExecuteAsync(string toolName, string argumentsJson, CancellationToken ct)
     {
+        FileLogger.LogTool(toolName);
         try
         {
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson);
             var args = doc.RootElement;
             var policyError = _policy.Validate(toolName, args);
             if (policyError != null)
+            {
+                FileLogger.LogError($"工具 {toolName} 策略拒绝: {policyError}");
                 return policyError;
-            return toolName switch
+            }
+            var result = toolName switch
             {
                 "read_memory" => ReadMemory(args),
                 "batch_read_memory" => BatchReadMemory(args),
@@ -315,11 +392,21 @@ public class AiMemoryTools
                 "locate_stable_address" => await LocateStableAddressAsync(args, ct).ConfigureAwait(false),
                 "save_stable_mod" => await SaveStableModAsync(args, ct).ConfigureAwait(false),
                 "record_ai_experience" => RecordAiExperience(args),
+                "infer_struct_layout" => InferStructLayout(args),
+                "save_struct_template" => SaveStructTemplate(args),
+                "list_struct_templates" => ListStructTemplates(args),
+                "read_struct_fields" => ReadStructFields(args),
+                "write_struct_field" => WriteStructField(args),
+                "save_coord" => SaveCoord(args),
+                "teleport_to_coord" => TeleportToCoord(args),
+                "save_speed_mod" => SaveSpeedMod(args),
                 _ => $"未知工具: {toolName}"
             };
+            return result;
         }
         catch (Exception ex)
         {
+            FileLogger.LogError($"工具 {toolName} 执行异常", ex);
             return $"工具执行错误: {ex.Message}";
         }
     }
@@ -413,7 +500,32 @@ public class AiMemoryTools
         else
         {
             sb.AppendLine($"写入测试: 失败 — {GmeNative.GetLastError()}");
+            sb.AppendLine("classification=readonly_or_protected");
             sb.AppendLine("建议: 使用 pointer_scan 找稳定指针链，或 aob_scan 找特征码后 save_game_mod");
+        }
+
+        if (writeOk)
+        {
+            var verifyBuf = new byte[bytes.Length];
+            if (GmeNative.GME_ReadMemory(addr, verifyBuf, (uint)verifyBuf.Length))
+            {
+                var same = verifyBuf.AsSpan().SequenceEqual(bytes);
+                if (!same)
+                {
+                    sb.AppendLine("classification=rebound");
+                    sb.AppendLine($"读回值: {FormatBytes(verifyBuf, type)}（与写入不一致，可能被游戏回滚）");
+                    sb.AppendLine("建议: 启用 continuous_apply 锁定，或 locate_stable_address 找真实数据源");
+                }
+                else if (type is GmeValueType.Int32 or GmeValueType.Float or GmeValueType.Int16)
+                {
+                    if (TryParseNumericCap(value, type, verifyBuf, out var capHint))
+                    {
+                        sb.AppendLine("classification=cap-suggest");
+                        sb.AppendLine($"cap_hint: {capHint}");
+                        sb.AppendLine("建议: 目标值可能超过游戏上限，尝试更小的 target_value");
+                    }
+                }
+            }
         }
 
         if (writeOk && AddressKindHelper.Classify(addr, out _, out _) == "heap")
@@ -436,6 +548,20 @@ public class AiMemoryTools
         var type = ScanValueTypeInferrer.Infer(typeStr, value, LastUserMessage, _lastScanValueType, isNextScan);
         var scanType = type == GmeValueType.All ? GmeValueType.Int32 : type;
         var scanFlags = _main.GetScanFlagsForValue(scanType, value);
+        if (modeStr.Equals("ExactGt", StringComparison.OrdinalIgnoreCase) ||
+            modeStr.Equals("Greater", StringComparison.OrdinalIgnoreCase))
+            scanFlags |= (uint)GmeScanFlags.CompareGreater;
+        else if (modeStr.Equals("ExactLt", StringComparison.OrdinalIgnoreCase) ||
+                 modeStr.Equals("Less", StringComparison.OrdinalIgnoreCase))
+            scanFlags |= (uint)GmeScanFlags.CompareLess;
+        if (GetBool(args, "exclude_system_modules", true))
+            scanFlags |= (uint)GmeScanFlags.ExcludeSystemModules;
+        if (GetBool(args, "writable_only", false))
+            scanFlags |= (uint)GmeScanFlags.Writable;
+        if (GetBool(args, "private_only", false))
+            scanFlags |= (uint)GmeScanFlags.Private;
+        if (GetBool(args, "image_only", false))
+            scanFlags |= (uint)GmeScanFlags.Image;
 
         await _main.Dispatcher.InvokeAsync(() => _main.ApplyScanUiState(type, value));
 
@@ -454,6 +580,7 @@ public class AiMemoryTools
             await _main.WaitForScanCompleteAsync(ct).ConfigureAwait(false);
             await _main.ReloadScanResultsAsync(ct).ConfigureAwait(false);
             _lastScanValueType = type;
+            RecordScanHistoryFromTool("NextFuzzy", type, value, 0);
             return FormatScanCompleteSummary("模糊下一扫", type);
         }
 
@@ -473,6 +600,7 @@ public class AiMemoryTools
             await _main.WaitForScanCompleteAsync(ct).ConfigureAwait(false);
             await _main.ReloadScanResultsAsync(ct).ConfigureAwait(false);
             _lastScanValueType = type;
+            RecordScanHistoryFromTool("NextExact", type, value, scanFlags);
             return FormatScanCompleteSummary("精确下一扫", type);
         }
 
@@ -488,7 +616,23 @@ public class AiMemoryTools
         await _main.WaitForScanCompleteAsync(ct).ConfigureAwait(false);
         await _main.ReloadScanResultsAsync(ct).ConfigureAwait(false);
         _lastScanValueType = type;
+        RecordScanHistoryFromTool(modeStr, type, value, scanFlags);
         return FormatScanCompleteSummary($"{scanMode} 扫描 ({type}, 值={value})", type);
+    }
+
+    private void RecordScanHistoryFromTool(string modeStr, GmeValueType type, string value, uint flags)
+    {
+        var proc = _main.GetAttachedProcess();
+        if (proc == null) return;
+        var count = _main.GetEngineScanResultCount();
+        GameDataStore.RecordScanHistory(proc.Name, new ScanHistoryEntry
+        {
+            Mode = modeStr,
+            ValueType = type.ToString(),
+            Value = value,
+            Flags = flags,
+            ResultCount = count
+        });
     }
 
     private string FormatScanCompleteSummary(string label, GmeValueType scanType)
@@ -557,12 +701,15 @@ public class AiMemoryTools
             return $"指针扫描启动失败: {GmeNative.GetLastError()}";
         var results = await PointerScanService.WaitForPointerResultsAsync(ct: ct).ConfigureAwait(false);
         if (results.Count == 0) return "指针扫描完成，未找到链";
-        var ranked = PointerScanService.RankLocateChains(results);
-        var sb = new StringBuilder($"找到 {results.Count} 条指针链（优先 GameAssembly），前 5 条:\n");
-        foreach (var r in ranked.Take(5))
-            sb.AppendLine($"{r.ChainText} {r.OffsetsText}");
+        var proc = _main.GetAttachedProcess();
+        var purpose = GetStr(args, "purpose", GetStr(args, "category", GetStr(args, "user_goal")));
+        var ranked = PointerScanService.RankTopN(results, 10, proc?.Name, purpose);
+        if (ranked.Count == 0) return "指针扫描完成，无有效模块链";
+        var sb = new StringBuilder($"找到 {results.Count} 条指针链，Top {ranked.Count}（purpose={purpose}）:\n");
+        foreach (var r in ranked)
+            sb.AppendLine($"[score={r.Score}] {r.Info.ChainText} {r.Info.OffsetsText} | {r.PurposeLabel}");
         sb.AppendLine("推荐 locate_stable_address 或 save_stable_mod；禁止用当前数值 hex 作 AOB。");
-        AppendPointerSaveJson(sb, ranked[0]);
+        AppendPointerSaveJson(sb, ranked[0].Info);
         return sb.ToString();
     }
 
@@ -729,16 +876,32 @@ public class AiMemoryTools
         if (!GmeNative.GME_IsDebugSessionActive() && !GmeNative.GME_StartDebugSession())
             return $"调试会话启动失败: {GmeNative.GetLastError()}";
         var accessStr = GetStr(args, "access", "write").ToLowerInvariant();
+        // x86 HW BP 无纯 read；read → readwrite，避免误设为执行断点
         var access = accessStr switch
         {
-            "read" => GmeBpAccess.Read,
-            "readwrite" => GmeBpAccess.ReadWrite,
+            "read" or "readwrite" => GmeBpAccess.ReadWrite,
             _ => GmeBpAccess.Write
         };
+        if (accessStr == "read") accessStr = "readwrite";
         var slot = args.TryGetProperty("slot", out var s) && s.TryGetUInt32(out var sv) ? sv : 0u;
         if (slot > 3) return "slot 须为 0-3";
-        if (GmeNative.GME_SetHwBreakpoint(addr, access, slot))
-            return $"已在 slot {slot} 设置 {accessStr} 断点 @ 0x{addr:X}。请让用户在游戏中触发一次写入，再调用 wait_breakpoint。";
+        var oneShot = !args.TryGetProperty("one_shot", out var os) || os.ValueKind != JsonValueKind.False;
+        uint sizeBytes = 4;
+        if (args.TryGetProperty("size_bytes", out var sz) && sz.TryGetUInt32(out var szv) &&
+            szv is 1 or 2 or 4 or 8)
+            sizeBytes = szv;
+        else
+        {
+            var vt = GetStr(args, "value_type");
+            if (!string.IsNullOrWhiteSpace(vt))
+            {
+                var type = ProfileResolveHelper.ParseValueType(vt);
+                sizeBytes = type is GmeValueType.Double or GmeValueType.Int64 ? 8u : 4u;
+            }
+        }
+        if (GmeNative.GME_SetHwBreakpointEx(addr, access, slot, sizeBytes, oneShot))
+            return $"已在 slot {slot} 设置 {accessStr} 断点 @ 0x{addr:X}（{sizeBytes}字节, one_shot={oneShot}）。" +
+                   "请让用户在游戏中触发一次，再调用 wait_breakpoint。";
         return $"设置断点失败: {GmeNative.GetLastError()}";
     }
 
@@ -761,13 +924,15 @@ public class AiMemoryTools
                     BlockAutoHook = false
                 });
             }
-            return msg + " 已记录经验；可改用 save toggle 锁金币或 aob_scan→save hook_func。";
+            return msg + " 已记录经验；可改用 save toggle 锁金币或 aob_scan→save hook_func。" +
+                   (PointerChainTraceSession.TryGet(out _, out _, out _, out _)
+                       ? " 堆溯源可改 pointer_scan_dual_snapshot。"
+                       : "");
         }
 
-        var hitText = FormatBreakpointHit(info);
-        if (PointerChainTraceSession.TryGet(out _, out _, out _, out _))
-            GmeNative.GME_StopDebugSession();
-        return hitText;
+        // 堆溯源：OneShot 已清 DR，勿 StopDebugSession，避免多层反复 DebugActiveProcess
+        WriteWatchLogService.LogBreakpointHit(_main.GetAttachedProcess()?.Name, info);
+        return FormatBreakpointHit(info);
     }
 
     private string ContinueDebug()
@@ -812,8 +977,15 @@ public class AiMemoryTools
             foreach (var line in stack.Take(8))
                 sb.AppendLine("  " + line);
         }
-        sb.AppendLine("勿再对原数据地址调用 locate_stable_address；改值/锁定 → save_gold_mod_pack（static 会话 + code hook 跨重启）。");
-        sb.AppendLine("倍率/拦截 → locate_code_aob → save_game_mod(mod_kind=hook_func, resolve_type=aob, enabled=false)。");
+        if (PointerChainTraceSession.TryGet(out _, out _, out _, out _))
+        {
+            sb.AppendLine("堆溯源：调用 analyze_breakpoint_hit；勿 locate/pointer_scan 原数据地址；整段结束再 stop_debug_session。");
+        }
+        else
+        {
+            sb.AppendLine("勿再对原数据地址调用 locate_stable_address；改值/锁定 → save_gold_mod_pack（static 会话 + code hook 跨重启）。");
+            sb.AppendLine("倍率/拦截 → locate_code_aob → save_game_mod(mod_kind=hook_func, resolve_type=aob, enabled=false)。");
+        }
         return sb.ToString().TrimEnd();
     }
 
@@ -1451,6 +1623,359 @@ public class AiMemoryTools
                string.Join("\n", result.Messages.Take(10));
     }
 
+    private string InferStructLayout(JsonElement args)
+    {
+        if (!args.TryGetProperty("addresses", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return "addresses 须为非空数组";
+        var entries = new List<(ulong Addr, GmeValueType Type, string Name)>();
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            if (!TryParseAddress(el, "address", out var addr)) continue;
+            var type = ProfileResolveHelper.ParseValueType(GetStr(el, "type", "Int32"));
+            var name = GetStr(el, "fieldName", GetStr(el, "name", $"field_{entries.Count}"));
+            entries.Add((addr, type, name));
+        }
+        if (entries.Count == 0) return "无有效地址条目";
+        var minAddr = entries.Min(e => e.Addr);
+        var fields = entries
+            .OrderBy(e => e.Addr)
+            .Select(e => new StructFieldDef
+            {
+                Name = e.Name,
+                Offset = $"0x{(long)(e.Addr - minAddr):X}",
+                Type = e.Type.ToString()
+            })
+            .ToList();
+        var sb = new StringBuilder($"基址建议: 0x{minAddr:X}\n");
+        sb.AppendLine("| 字段 | 偏移 | 类型 |");
+        foreach (var f in fields)
+            sb.AppendLine($"| {f.Name} | {f.Offset} | {f.Type} |");
+
+        var save = args.TryGetProperty("save", out var s) && s.ValueKind == JsonValueKind.True;
+        if (save)
+        {
+            var proc = ResolveProcessNameWithError(args, out var err);
+            if (proc == null) return err ?? "进程无效";
+            var templateName = GetStr(args, "template_name", "inferred_struct");
+            SaveStructTemplateInternal(proc, templateName, fields, "infer_struct_layout");
+            sb.AppendLine($"已保存模板「{templateName}」到 structs.json");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    private string SaveStructTemplate(JsonElement args)
+    {
+        var name = GetStr(args, "name");
+        if (string.IsNullOrWhiteSpace(name)) return "name 不能为空";
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+        if (!args.TryGetProperty("fields", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return "fields 须为数组";
+        var fields = ParseStructFields(arr);
+        if (fields.Count == 0) return "fields 为空";
+        SaveStructTemplateInternal(proc, name, fields, GetStr(args, "notes"));
+        return $"已保存结构体模板「{name}」（{fields.Count} 字段）";
+    }
+
+    private static void SaveStructTemplateInternal(string processName, string name, List<StructFieldDef> fields, string notes)
+    {
+        var list = GameDataStore.LoadStructTemplates(processName);
+        var existing = list.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            existing.Fields = fields;
+            existing.Notes = notes;
+        }
+        else
+        {
+            list.Add(new StructTemplate { Name = name, Fields = fields, Notes = notes });
+        }
+        GameDataStore.SaveStructTemplates(processName, list);
+    }
+
+    private static List<StructFieldDef> ParseStructFields(JsonElement arr)
+    {
+        var fields = new List<StructFieldDef>();
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object) continue;
+            var name = GetStr(el, "name");
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            fields.Add(new StructFieldDef
+            {
+                Name = name,
+                Offset = GetStr(el, "offset", "0x0"),
+                Type = GetStr(el, "type", "Int32")
+            });
+        }
+        return fields;
+    }
+
+    private string ListStructTemplates(JsonElement args)
+    {
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+        var list = GameDataStore.LoadStructTemplates(proc);
+        if (list.Count == 0) return "无结构体模板";
+        var sb = new StringBuilder($"共 {list.Count} 个模板:\n");
+        foreach (var t in list)
+            sb.AppendLine($"- {t.Name} (id={t.Id}, {t.Fields.Count} 字段) {t.Notes}");
+        return sb.ToString().TrimEnd();
+    }
+
+    private string ReadStructFields(JsonElement args)
+    {
+        if (!TryParseAddress(args, "base_address", out var baseAddr)) return "base_address 无效";
+        if (!GmeNative.GME_IsAttached()) return "未附加进程";
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+        var template = FindStructTemplate(proc, GetStr(args, "template_name"), out var findErr);
+        if (template == null) return findErr ?? "模板未找到";
+        var sb = new StringBuilder($"模板 {template.Name} @ 0x{baseAddr:X}:\n");
+        foreach (var field in template.Fields)
+        {
+            if (!TryParseStructOffset(field.Offset, out var delta))
+            {
+                sb.AppendLine($"{field.Name}: 偏移无效");
+                continue;
+            }
+            var addr = (ulong)((long)baseAddr + delta);
+            var type = ProfileResolveHelper.ParseValueType(field.Type);
+            var size = (int)GmeNative.GME_GetValueTypeSize(type);
+            var buf = new byte[size];
+            if (!GmeNative.GME_ReadMemory(addr, buf, (uint)size))
+                sb.AppendLine($"{field.Name} ({field.Offset}): 读取失败");
+            else
+                sb.AppendLine($"{field.Name} ({field.Offset}) = {FormatBytes(buf, type)}");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    private string WriteStructField(JsonElement args)
+    {
+        if (!TryParseAddress(args, "base_address", out var baseAddr)) return "base_address 无效";
+        if (!GmeNative.GME_IsAttached()) return "未附加进程";
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+        var fieldName = GetStr(args, "field_name");
+        var value = GetStr(args, "value");
+        var template = FindStructTemplate(proc, GetStr(args, "template_name"), out var findErr);
+        if (template == null) return findErr ?? "模板未找到";
+        var field = template.Fields.FirstOrDefault(f =>
+            string.Equals(f.Name, fieldName, StringComparison.OrdinalIgnoreCase));
+        if (field == null) return $"字段「{fieldName}」不存在";
+        if (!TryParseStructOffset(field.Offset, out var delta)) return "字段偏移无效";
+        var addr = (ulong)((long)baseAddr + delta);
+        var type = ProfileResolveHelper.ParseValueType(field.Type);
+        byte[] bytes;
+        try { bytes = GmeNative.ValueToBytes(type, value); }
+        catch { return "数值格式无效"; }
+        if (GmeNative.GME_WriteMemory(addr, bytes, (uint)bytes.Length))
+            return $"已写入 {field.Name} @ 0x{addr:X} = {value}";
+        return $"写入失败: {GmeNative.GetLastError()}";
+    }
+
+    private string SaveCoord(JsonElement args)
+    {
+        var name = GetStr(args, "name");
+        if (string.IsNullOrWhiteSpace(name)) return "name 不能为空";
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+        var entry = new SavedCoordEntry
+        {
+            Name = name,
+            TemplateId = GetStr(args, "template_name"),
+            BaseAddress = NullIfEmpty(GetStr(args, "base_address")),
+            XOffset = GetStr(args, "x_offset", "0x0"),
+            YOffset = GetStr(args, "y_offset", "0x4"),
+            ZOffset = GetStr(args, "z_offset", "0x8"),
+            XAddress = NullIfEmpty(GetStr(args, "x_address")),
+            YAddress = NullIfEmpty(GetStr(args, "y_address")),
+            ZAddress = NullIfEmpty(GetStr(args, "z_address"))
+        };
+        var list = GameDataStore.LoadCoords(proc);
+        list.RemoveAll(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, entry);
+        GameDataStore.SaveCoords(proc, list);
+        return $"已保存坐标「{name}」";
+    }
+
+    private string TeleportToCoord(JsonElement args)
+    {
+        if (!GmeNative.GME_IsAttached()) return "未附加进程";
+        var x = GetDouble(args, "x");
+        var y = GetDouble(args, "y");
+        var z = GetDouble(args, "z");
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+
+        ulong xAddr = 0, yAddr = 0, zAddr = 0;
+        var coordName = GetStr(args, "coord_name");
+        if (!string.IsNullOrWhiteSpace(coordName))
+        {
+            var coord = GameDataStore.LoadCoords(proc).FirstOrDefault(c =>
+                string.Equals(c.Name, coordName, StringComparison.OrdinalIgnoreCase));
+            if (coord == null) return $"未找到坐标「{coordName}」";
+            if (!TryResolveCoordAddresses(proc, coord, out xAddr, out yAddr, out zAddr))
+                return "无法解析坐标地址（需 base_address+偏移 或 x/y/z_address）";
+        }
+        else
+        {
+            if (!TryParseAddress(args, "x_address", out xAddr) ||
+                !TryParseAddress(args, "y_address", out yAddr) ||
+                !TryParseAddress(args, "z_address", out zAddr))
+                return "请提供 coord_name 或 x/y/z_address";
+        }
+
+        var xf = BitConverter.GetBytes((float)x);
+        var yf = BitConverter.GetBytes((float)y);
+        var zf = BitConverter.GetBytes((float)z);
+        if (!GmeNative.GME_WriteMemory(xAddr, xf, 4) ||
+            !GmeNative.GME_WriteMemory(yAddr, yf, 4) ||
+            !GmeNative.GME_WriteMemory(zAddr, zf, 4))
+            return $"写入失败: {GmeNative.GetLastError()}";
+        return $"已传送 ({x:G}, {y:G}, {z:G}) → X=0x{xAddr:X} Y=0x{yAddr:X} Z=0x{zAddr:X}";
+    }
+
+    private string SaveSpeedMod(JsonElement args)
+    {
+        var name = GetStr(args, "name");
+        var userGoal = GetStr(args, "user_goal");
+        var aob = GetStr(args, "aob_pattern");
+        if (string.IsNullOrWhiteSpace(name)) return "name 不能为空";
+        if (string.IsNullOrWhiteSpace(userGoal) || userGoal.Length < 4) return "user_goal 须 ≥4 字";
+        if (string.IsNullOrWhiteSpace(aob)) return "aob_pattern 不能为空";
+        var proc = ResolveProcessNameWithError(args, out var err);
+        if (proc == null) return err ?? "进程无效";
+        var mult = GetDouble(args, "multiplier");
+        if (mult <= 0) mult = 2;
+
+        var games = SavedGameStorage.LoadAll();
+        var profile = SaveToModService.GetOrCreateProfile(
+            games, proc, null, null, _main.ActiveModifierProfileId);
+        var mod = new GameModEntry
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Name = name,
+            UserGoal = userGoal,
+            ResolveType = "aob",
+            ModKind = "hook_func",
+            ValueType = "Float",
+            TargetValue = mult.ToString("G"),
+            Multiplier = (float)mult,
+            AobPattern = aob,
+            Module = GetStr(args, "module"),
+            Category = GetStr(args, "category", "系统"),
+            Enabled = false,
+            ContinuousApply = false
+        };
+        profile.Mods.Add(mod);
+        SaveToModService.PersistMod(_main, profile, mod, games);
+        GameDataStore.LinkModsProfile(proc, profile.Id);
+        return $"已保存加速修改「{name}」（hook_func, enabled=false, timeScale×{mult:G}）。请在修改器页手动启用。";
+    }
+
+    private static bool TryResolveCoordAddresses(string processName, SavedCoordEntry coord, out ulong x, out ulong y, out ulong z)
+    {
+        x = y = z = 0;
+        if (!string.IsNullOrWhiteSpace(coord.XAddress) &&
+            AddressParser.TryParse(coord.XAddress, out x) &&
+            !string.IsNullOrWhiteSpace(coord.YAddress) &&
+            AddressParser.TryParse(coord.YAddress, out y) &&
+            !string.IsNullOrWhiteSpace(coord.ZAddress) &&
+            AddressParser.TryParse(coord.ZAddress, out z))
+            return true;
+
+        if (string.IsNullOrWhiteSpace(coord.BaseAddress) ||
+            !AddressParser.TryParse(coord.BaseAddress, out var baseAddr))
+            return false;
+        if (!TryParseStructOffset(coord.XOffset, out var dx) ||
+            !TryParseStructOffset(coord.YOffset, out var dy) ||
+            !TryParseStructOffset(coord.ZOffset, out var dz))
+            return false;
+        x = (ulong)((long)baseAddr + dx);
+        y = (ulong)((long)baseAddr + dy);
+        z = (ulong)((long)baseAddr + dz);
+        return true;
+    }
+
+    private static StructTemplate? FindStructTemplate(string processName, string nameOrId, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(nameOrId))
+        {
+            error = "template_name 不能为空";
+            return null;
+        }
+        var list = GameDataStore.LoadStructTemplates(processName);
+        var t = list.FirstOrDefault(x => x.Id == nameOrId) ??
+                list.FirstOrDefault(x => string.Equals(x.Name, nameOrId, StringComparison.OrdinalIgnoreCase));
+        if (t == null) error = $"未找到模板「{nameOrId}」";
+        return t;
+    }
+
+    private static bool TryParseStructOffset(string text, out long delta)
+    {
+        delta = 0;
+        text = text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return long.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, null, out delta);
+        return long.TryParse(text, out delta);
+    }
+
+    private string? ResolveProcessNameWithError(JsonElement args, out string? error)
+    {
+        error = null;
+        var processName = GetStr(args, "process_name");
+        if (string.IsNullOrWhiteSpace(processName))
+            processName = _main.GetAttachedProcess()?.Name ?? "";
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            error = "未指定进程且未附加";
+            return null;
+        }
+        return processName;
+    }
+
+    private static string? NullIfEmpty(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static double GetDouble(JsonElement args, string key)
+    {
+        if (!args.TryGetProperty(key, out var el)) return 0;
+        if (el.ValueKind == JsonValueKind.Number) return el.GetDouble();
+        double.TryParse(el.GetString(), out var d);
+        return d;
+    }
+
+    private static bool TryParseNumericCap(string desired, GmeValueType type, byte[] readBack, out string hint)
+    {
+        hint = "";
+        try
+        {
+            if (type == GmeValueType.Int32 && int.TryParse(desired, out var want))
+            {
+                var got = BitConverter.ToInt32(readBack, 0);
+                if (want > got && got > 0 && got % 10 == 9 && want > got * 2)
+                {
+                    hint = $"请求 {want} 但读回 {got}，疑似触顶";
+                    return true;
+                }
+            }
+            else if (type == GmeValueType.Float && float.TryParse(desired, out var wantF))
+            {
+                var gotF = BitConverter.ToSingle(readBack, 0);
+                if (wantF > gotF * 1.5f && gotF > 0)
+                {
+                    hint = $"请求 {wantF:G} 但读回 {gotF:G}，疑似上限";
+                    return true;
+                }
+            }
+        }
+        catch { /* ignore */ }
+        return false;
+    }
+
     private static bool TryParseAddress(JsonElement args, string key, out ulong addr)
     {
         addr = 0;
@@ -1462,6 +1987,15 @@ public class AiMemoryTools
     {
         if (!args.TryGetProperty(key, out var p)) return def;
         return p.ValueKind == JsonValueKind.String ? p.GetString() ?? def : p.ToString();
+    }
+
+    private static bool GetBool(JsonElement args, string key, bool def = false)
+    {
+        if (!args.TryGetProperty(key, out var p)) return def;
+        if (p.ValueKind == JsonValueKind.True) return true;
+        if (p.ValueKind == JsonValueKind.False) return false;
+        if (p.ValueKind == JsonValueKind.String && bool.TryParse(p.GetString(), out var b)) return b;
+        return def;
     }
 
     private static GmeValueType ParseScanValueType(string text) => text.ToLowerInvariant() switch

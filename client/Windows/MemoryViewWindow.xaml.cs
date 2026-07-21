@@ -13,6 +13,7 @@ public partial class MemoryViewWindow : Window
 
     public Func<FoundWriteContext?>? GetFoundWriteContext { get; set; }
     public Func<string>? GetScanValueText { get; set; }
+    public Func<string?>? GetAttachedProcessName { get; set; }
 
     public MemoryViewWindow()
     {
@@ -80,6 +81,72 @@ public partial class MemoryViewWindow : Window
             RefreshHexView(ctx.Address);
         else
             MessageBox.Show("写入失败: " + GmeNative.GetLastError(), "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void BtnWriteHex_Click(object sender, RoutedEventArgs e)
+    {
+        if (!AddressParser.TryParse(TxtMemAddr.Text, out var addr))
+        {
+            MessageBox.Show("地址格式无效", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!GmeNative.GME_IsAttached())
+        {
+            MessageBox.Show("请先附加进程", "提示");
+            return;
+        }
+        if (!TryParseHexBytes(TxtHexWrite.Text, out var bytes))
+        {
+            MessageBox.Show("Hex 格式无效（示例: 90 90 B8 01 00 00 00）", "提示");
+            return;
+        }
+        if (bytes.Length == 0)
+        {
+            MessageBox.Show("请输入至少一个字节", "提示");
+            return;
+        }
+        if (GmeNative.GME_WriteMemory(addr, bytes, (uint)bytes.Length))
+            RefreshHexView(addr);
+        else
+            MessageBox.Show("写入失败: " + GmeNative.GetLastError(), "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void BtnStructPanel_Click(object sender, RoutedEventArgs e)
+    {
+        var proc = GetAttachedProcessName?.Invoke();
+        if (string.IsNullOrWhiteSpace(proc))
+        {
+            MessageBox.Show("请先附加进程", "提示");
+            return;
+        }
+        AddressParser.TryParse(TxtMemAddr.Text, out var addr);
+        var win = new StructPanelWindow(proc, addr > 0 ? addr : null) { Owner = this };
+        win.Show();
+    }
+
+    private void BtnPatchEditor_Click(object sender, RoutedEventArgs e)
+    {
+        AddressParser.TryParse(TxtMemAddr.Text, out var addr);
+        var win = new PatchEditorWindow(addr > 0 ? addr : null) { Owner = this };
+        win.Show();
+    }
+
+    private static bool TryParseHexBytes(string text, out byte[] bytes)
+    {
+        bytes = [];
+        var parts = text.Split([' ', '\t', '\r', '\n', ','], StringSplitOptions.RemoveEmptyEntries);
+        var list = new List<byte>();
+        foreach (var part in parts)
+        {
+            var p = part.Trim();
+            if (p.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) p = p[2..];
+            if (p.Length == 0 || p == "??") continue;
+            if (!byte.TryParse(p, System.Globalization.NumberStyles.HexNumber, null, out var b))
+                return false;
+            list.Add(b);
+        }
+        bytes = list.ToArray();
+        return true;
     }
 
     private void RefreshHexView(ulong addr)

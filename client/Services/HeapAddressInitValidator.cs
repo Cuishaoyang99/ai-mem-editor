@@ -71,6 +71,17 @@ public static class HeapAddressInitValidator
         if (!r.Ok)
             return $"verdict=init_failed | reason={r.Reason}";
 
+        if (r.AddressRole == "module_data")
+        {
+            return string.Join('\n', new[]
+            {
+                $"verdict=module_data | pid={r.Pid} | process={r.ProcessName}",
+                $"address_kind={r.AddressKind} | must_trace_pointer_chain=false",
+                $"reason={r.Reason}",
+                $"next_action={r.NextAction}"
+            });
+        }
+
         return string.Join('\n', new[]
         {
             $"verdict={r.AddressRole} | pid={r.Pid} | process={r.ProcessName}",

@@ -468,13 +468,13 @@ flowchart LR
 
 | 用户目标 | 路径 | 工具链 |
 |----------|------|--------|
-| 改值 / 锁定金币（pointer 成功） | **数据路径** | `locate_stable_address` → `save_game_mod`（`use_last_locate=true`） |
-| 堆地址跨重启改值+锁定 | **bundle 路径** | locate 1次失败 → 写断点 → `locate_code_aob` → `save_gold_mod_pack` |
-| 堆地址（Unity 金币等） | **先锚点+深指针** | 成功 → pointer save；失败 → 断点 bundle，勿重复 locate |
-| locate 失败 | 禁止 | 对同地址重复 `locate_stable_address`（G11）；断点命中后亦禁止 |
-| locate 失败 | 回退 | `save_gold_mod_pack`（static 会话 + code hook 跨重启） |
+| 模块内地址改值/锁定 | **数据路径** | `locate_stable_address` → `save_game_mod`（`use_last_locate=true`） |
+| 堆地址跨重启改值/锁定 | **CE 指针链（首选）** | `init_heap_trace` → `trace_access_chain_*` → `verify_pointer_chain_restart` → `save_game_mod(pointer)` |
+| 写入成功但 UI 不变 | **显示地址分支** | `start_display_trace` → `verify_candidate` → 再走 CE 指针链 |
+| 方案一失败/闪退 | **双快照** | `pointer_scan_dual_snapshot`；再失败 → `locate_code_aob` → `save_gold_mod_pack` |
+| 堆地址 | 禁止 | 对堆 `locate_stable_address`（除非 `force_retry`）；禁止反复 Exact scan |
 | 倍率 / 写入拦截 | **代码路径** | 写断点 → `wait_breakpoint` → `locate_code_aob` → `save_game_mod(hook_func,aob)` |
-| 禁止 | — | 对堆地址 `save_game_mod(aob)` 声称跨重启稳定 |
+| 禁止 | — | 对堆地址 `save_game_mod(aob)` 声称跨重启稳定；AI 即时 `hook_set_*` |
 
 ### locate_code_aob
 

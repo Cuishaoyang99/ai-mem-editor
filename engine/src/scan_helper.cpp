@@ -6,6 +6,8 @@
 #include <emmintrin.h>
 #include <smmintrin.h>
 #include <thread>
+#include <string>
+#include <psapi.h>
 
 namespace gme {
 
@@ -25,13 +27,84 @@ inline bool doubleExactMatch(double a, double b) {
 
 } // namespace
 
-bool ScanRegionCache::IsReadableRegion(const MEMORY_BASIC_INFORMATION& mbi) {
+bool ScanRegionCache::IsReadableRegion(const MEMORY_BASIC_INFORMATION& mbi, DWORD scanFlags) {
     if (mbi.State != MEM_COMMIT) return false;
     if (mbi.Protect & PAGE_GUARD) return false;
     if (mbi.Protect & PAGE_NOACCESS) return false;
     DWORD p = mbi.Protect & 0xFF;
-    return p == PAGE_READONLY || p == PAGE_READWRITE || p == PAGE_WRITECOPY ||
-           p == PAGE_EXECUTE_READ || p == PAGE_EXECUTE_READWRITE || p == PAGE_EXECUTE_WRITECOPY;
+    const bool readable =
+        p == PAGE_READONLY || p == PAGE_READWRITE || p == PAGE_WRITECOPY ||
+        p == PAGE_EXECUTE_READ || p == PAGE_EXECUTE_READWRITE || p == PAGE_EXECUTE_WRITECOPY;
+    if (!readable) return false;
+
+    if ((scanFlags & GME_SCAN_FLAG_WRITABLE) != 0) {
+        const bool writable =
+            p == PAGE_READWRITE || p == PAGE_WRITECOPY ||
+            p == PAGE_EXECUTE_READWRITE || p == PAGE_EXECUTE_WRITECOPY;
+        if (!writable) return false;
+    }
+
+    const bool wantPrivate = (scanFlags & GME_SCAN_FLAG_PRIVATE) != 0;
+    const bool wantImage = (scanFlags & GME_SCAN_FLAG_IMAGE) != 0;
+    if (wantPrivate || wantImage) {
+        const bool isPrivate = mbi.Type == MEM_PRIVATE;
+        const bool isImage = mbi.Type == MEM_IMAGE;
+        if (wantPrivate && wantImage) {
+            if (!isPrivate && !isImage) return false;
+        } else if (wantPrivate) {
+            if (!isPrivate) return false;
+        } else if (wantImage) {
+            if (!isImage) return false;
+        }
+    }
+
+    return true;
+}
+
+bool ScanRegionCache::IsSystemModulePath(const char* path) {
+    if (!path || !path[0]) return false;
+    // Normalize to lowercase-ish compare for common Windows dirs
+    std::string lower(path);
+    for (auto& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (c == '/') c = '\\';
+    }
+    return lower.find("\\windows\\system32\\") != std::string::npos ||
+           lower.find("\\windows\\syswow64\\") != std::string::npos ||
+           lower.find("\\windows\\winsxs\\") != std::string::npos ||
+           lower.find("\\windows\\systemapps\\") != std::string::npos;
+}
+
+void ScanRegionCache::CollectSystemModuleRanges(HANDLE process, std::vector<std::pair<GME_UINT64, GME_UINT64>>& ranges) {
+    ranges.clear();
+    HMODULE modules[1024];
+    DWORD needed = 0;
+    if (!EnumProcessModulesEx(process, modules, sizeof(modules), &needed, LIST_MODULES_ALL))
+        return;
+    DWORD count = needed / sizeof(HMODULE);
+    for (DWORD i = 0; i < count; ++i) {
+        char path[MAX_PATH]{};
+        if (!GetModuleFileNameExA(process, modules[i], path, MAX_PATH))
+            continue;
+        if (!IsSystemModulePath(path))
+            continue;
+        MODULEINFO mi{};
+        if (!GetModuleInformation(process, modules[i], &mi, sizeof(mi)))
+            continue;
+        GME_UINT64 base = reinterpret_cast<GME_UINT64>(mi.lpBaseOfDll);
+        ranges.emplace_back(base, base + mi.SizeOfImage);
+    }
+}
+
+bool ScanRegionCache::AddressInRanges(GME_UINT64 addr, SIZE_T size, const std::vector<std::pair<GME_UINT64, GME_UINT64>>& ranges) {
+    if (ranges.empty() || size == 0) return false;
+    const GME_UINT64 end = addr + size;
+    for (const auto& r : ranges) {
+        // Overlap of [addr, end) with [r.first, r.second)
+        if (addr < r.second && end > r.first)
+            return true;
+    }
+    return false;
 }
 
 void ScanRegionCache::Clear() {
@@ -39,10 +112,14 @@ void ScanRegionCache::Clear() {
     totalBytes_ = 0;
 }
 
-void ScanRegionCache::Build(HANDLE process) {
+void ScanRegionCache::Build(HANDLE process, DWORD scanFlags) {
     blocks_.clear();
     totalBytes_ = 0;
     if (!process) return;
+
+    std::vector<std::pair<GME_UINT64, GME_UINT64>> systemRanges;
+    if ((scanFlags & GME_SCAN_FLAG_EXCLUDE_SYSTEM_MODULES) != 0)
+        CollectSystemModuleRanges(process, systemRanges);
 
     SYSTEM_INFO si{};
     GetSystemInfo(&si);
@@ -66,22 +143,27 @@ void ScanRegionCache::Build(HANDLE process) {
         if (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi)) != sizeof(mbi))
             break;
 
-        if (IsReadableRegion(mbi)) {
+        if (IsReadableRegion(mbi, scanFlags)) {
             GME_UINT64 regionBase = reinterpret_cast<GME_UINT64>(mbi.BaseAddress);
             SIZE_T regionSize = mbi.RegionSize;
-            SIZE_T offset = 0;
-            while (offset < regionSize) {
-                SIZE_T chunk = (std::min)(regionSize - offset, kMaxReadSize);
-                if (hasPending && pending.base + pending.size == regionBase + offset &&
-                    pending.size + chunk <= kMaxReadSize) {
-                    pending.size += chunk;
-                } else {
-                    flushPending();
-                    pending.base = regionBase + offset;
-                    pending.size = chunk;
-                    hasPending = true;
+            if (!systemRanges.empty() && AddressInRanges(regionBase, regionSize, systemRanges)) {
+                // Skip entire region if it overlaps a system module image
+                flushPending();
+            } else {
+                SIZE_T offset = 0;
+                while (offset < regionSize) {
+                    SIZE_T chunk = (std::min)(regionSize - offset, kMaxReadSize);
+                    if (hasPending && pending.base + pending.size == regionBase + offset &&
+                        pending.size + chunk <= kMaxReadSize) {
+                        pending.size += chunk;
+                    } else {
+                        flushPending();
+                        pending.base = regionBase + offset;
+                        pending.size = chunk;
+                        hasPending = true;
+                    }
+                    offset += chunk;
                 }
-                offset += chunk;
             }
         } else {
             flushPending();

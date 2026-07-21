@@ -16,13 +16,16 @@ class ScanRegionCache {
 public:
     static constexpr SIZE_T kMaxReadSize = 16 * 1024 * 1024;
 
-    void Build(HANDLE process);
+    void Build(HANDLE process, DWORD scanFlags = 0);
     void Clear();
     const std::vector<ScanMemBlock>& Blocks() const { return blocks_; }
     GME_UINT64 TotalBytes() const { return totalBytes_; }
 
 private:
-    static bool IsReadableRegion(const MEMORY_BASIC_INFORMATION& mbi);
+    static bool IsReadableRegion(const MEMORY_BASIC_INFORMATION& mbi, DWORD scanFlags);
+    static bool IsSystemModulePath(const char* path);
+    static void CollectSystemModuleRanges(HANDLE process, std::vector<std::pair<GME_UINT64, GME_UINT64>>& ranges);
+    static bool AddressInRanges(GME_UINT64 addr, SIZE_T size, const std::vector<std::pair<GME_UINT64, GME_UINT64>>& ranges);
 
     std::vector<ScanMemBlock> blocks_;
     GME_UINT64 totalBytes_ = 0;

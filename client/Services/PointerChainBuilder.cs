@@ -36,6 +36,8 @@ public static class PointerChainBuilder
             BaseOffsetHex = hit.StaticModuleOffset.ToString("X"),
             TraceDepth = levels.Count + 1
         };
+        // 从静态根向下：本命中偏移（根→上一层）在前，再按层从高到低到堆字段
+        chain.Offsets.Add($"0x{hit.FieldOffset:X}");
         foreach (var lv in levels.OrderByDescending(l => l.Level))
             chain.Offsets.Add($"0x{lv.FieldOffset:X}");
         return chain;
@@ -80,10 +82,10 @@ public static class PointerChainBuilder
         var offs = chain.Offsets.Select(o => o.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? o : "0x" + o).ToList();
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"-- module={chain.Module} base=0x{chain.BaseOffsetHex} type={valueType}");
-        sb.AppendLine($"local base = getAddress(\"{chain.Module}\") + 0x{chain.BaseOffsetHex}");
-        sb.AppendLine("local addr = readQword(base)");
+        sb.AppendLine($"-- 与引擎一致：每级先 readQword(addr) 再 +offset");
+        sb.AppendLine($"local addr = getAddress(\"{chain.Module}\") + 0x{chain.BaseOffsetHex}");
         foreach (var o in offs)
-            sb.AppendLine($"addr = readQword(addr + {o})");
+            sb.AppendLine($"addr = readQword(addr) + {o}");
         sb.AppendLine("return addr");
         return sb.ToString().TrimEnd();
     }

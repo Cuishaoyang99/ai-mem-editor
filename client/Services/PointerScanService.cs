@@ -33,6 +33,13 @@ public class AobHitInfo
     public ulong ModuleOffset { get; init; }
 }
 
+public sealed class RankedPointerChain
+{
+    public PointerChainInfo Info { get; init; } = null!;
+    public int Score { get; init; }
+    public string PurposeLabel { get; init; } = "";
+}
+
 public static class PointerScanService
 {
     public const uint LocateDefaultMaxLevel = 8;
@@ -65,15 +72,47 @@ public static class PointerScanService
         return results;
     }
 
-    /// <summary>locate 用：优先 GameAssembly / UnityPlayer，丢弃无模块名的链。</summary>
-    public static List<PointerChainInfo> RankLocateChains(
+    /// <summary>评分越低越好：层级少、有静态模块名、exe 模块优先、偏移小。</summary>
+    public static int ScoreChain(GmePointerChain chain, string? processExeName = null, string? purposeLabel = null)
+    {
+        _ = purposeLabel;
+        if (string.IsNullOrWhiteSpace(chain.ModuleName))
+            return 100_000 + (int)chain.OffsetCount * 1000;
+
+        var score = (int)chain.OffsetCount * 100;
+        score += GetModulePriorityScore(chain.ModuleName, processExeName) * 10;
+        for (var i = 0; i < chain.OffsetCount && i < chain.Offsets.Length; i++)
+            score += (int)Math.Min(chain.Offsets[i], 8192);
+        return score;
+    }
+
+    public static List<RankedPointerChain> RankTopN(
         IReadOnlyList<PointerChainInfo> chains,
-        string? processExeName = null)
+        int topN = 10,
+        string? processExeName = null,
+        string? purposeLabel = null)
     {
         return chains
             .Where(c => !string.IsNullOrWhiteSpace(c.Chain.ModuleName))
-            .OrderBy(c => GetModulePriorityScore(c.Chain.ModuleName, processExeName))
-            .ThenBy(c => c.Chain.OffsetCount)
+            .Select(c => new RankedPointerChain
+            {
+                Info = c,
+                Score = ScoreChain(c.Chain, processExeName, purposeLabel),
+                PurposeLabel = purposeLabel ?? ""
+            })
+            .OrderBy(r => r.Score)
+            .Take(Math.Max(1, topN))
+            .ToList();
+    }
+
+    /// <summary>locate 用：优先 GameAssembly / UnityPlayer，丢弃无模块名的链。</summary>
+    public static List<PointerChainInfo> RankLocateChains(
+        IReadOnlyList<PointerChainInfo> chains,
+        string? processExeName = null,
+        string? purposeLabel = null)
+    {
+        return RankTopN(chains, chains.Count, processExeName, purposeLabel)
+            .Select(r => r.Info)
             .ToList();
     }
 

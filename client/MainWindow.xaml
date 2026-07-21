@@ -81,43 +81,49 @@
                 <ColumnDefinition x:Name="ColAiPanel" Width="4*" MinWidth="280"/>
             </Grid.ColumnDefinitions>
 
-            <!-- Top row: scan 4* + found 6* within left 6* column -->
+            <!-- Top row: scan form (narrower) + Found (wider) -->
             <Grid Grid.Row="0" Grid.Column="0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="4*" MinWidth="200"/>
+                    <ColumnDefinition Width="280" MinWidth="240" MaxWidth="340"/>
                     <ColumnDefinition Width="4"/>
-                    <ColumnDefinition Width="6*" MinWidth="200"/>
+                    <ColumnDefinition Width="*" MinWidth="220"/>
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" VerticalAlignment="Stretch"
                         Style="{StaticResource CePanelChromeStyle}">
                 <DockPanel LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                         <Border Width="3" Height="14" Background="{StaticResource CeAccent}" CornerRadius="1"
                                 Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock Text="内存扫描" Style="{StaticResource CePanelSectionTitleStyle}"/>
                     </StackPanel>
 
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                    <!-- 标签固定宽 + 输入框填满剩余，避免 SharedSize/自定义模板造成「数值」右侧大块空白 -->
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="36"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="TxtScanValueLabel" Text="数值:" VerticalAlignment="Center"/>
-                        <TextBox x:Name="TxtScanValue" Grid.Column="1" Margin="4,0,0,0" Text="100"
+
+                        <TextBlock x:Name="TxtScanValueLabel" Grid.Row="0" Grid.Column="0"
+                                   Text="数值" VerticalAlignment="Center"
+                                   Foreground="{StaticResource CeMutedText}"/>
+                        <TextBox x:Name="TxtScanValue" Grid.Row="0" Grid.Column="1"
+                                 Margin="6,0,0,6" Text="100"
                                  Style="{StaticResource CeInputFieldStyle}"
                                  ToolTip="数值或字符串/AOB 特征码（依类型而定）"
                                  ctrl:HelpTooltipBehavior.HelpTitle="扫描数值"
                                  ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ScanValue}"/>
-                    </Grid>
 
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="类型:" VerticalAlignment="Center"/>
-                        <ComboBox x:Name="CmbValueType" Grid.Column="1" Margin="4,0,0,0" SelectedIndex="3"
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="类型"
+                                   VerticalAlignment="Center" Foreground="{StaticResource CeMutedText}"/>
+                        <ComboBox x:Name="CmbValueType" Grid.Row="1" Grid.Column="1"
+                                  Margin="6,0,0,6" SelectedIndex="3"
                                   Style="{StaticResource CeInputComboStyle}"
                                   ctrl:HelpTooltipBehavior.HelpTitle="数值类型"
                                   ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ValueType}">
@@ -132,28 +138,38 @@
                             <ComboBoxItem Content="字符串 UTF-16"/>
                             <ComboBoxItem Content="AOB / 字节数组"/>
                         </ComboBox>
-                    </Grid>
 
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="扫描:" VerticalAlignment="Center"/>
-                        <ComboBox x:Name="CmbScanMode" Grid.Column="1" Margin="4,0,0,0" SelectedIndex="0"
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="扫描"
+                                   VerticalAlignment="Center" Foreground="{StaticResource CeMutedText}"/>
+                        <ComboBox x:Name="CmbScanMode" Grid.Row="2" Grid.Column="1"
+                                  Margin="6,0,0,8" SelectedIndex="0"
                                   Style="{StaticResource CeInputComboStyle}"
                                   ctrl:HelpTooltipBehavior.HelpTitle="扫描类型"
                                   ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.ScanType}">
                             <ComboBoxItem Content="精确数值" Tag="new:Exact"/>
+                            <ComboBoxItem Content="大于数值" Tag="new:ExactGt"/>
+                            <ComboBoxItem Content="小于数值" Tag="new:ExactLt"/>
                             <ComboBoxItem Content="未知初始数值" Tag="new:Fuzzy"/>
                             <ComboBoxItem Content="加密扫描" Tag="new:Encrypted"/>
                         </ComboBox>
                     </Grid>
 
-                    <Grid DockPanel.Dock="Top" Margin="0,2">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <CheckBox x:Name="ChkExcludeSystemModules" Content="排除系统DLL" IsChecked="True" Margin="0,0,10,4"
+                                  Foreground="{StaticResource CeMutedText}"
+                                  ToolTip="跳过 System32/SysWOW64 等系统模块镜像区"/>
+                        <CheckBox x:Name="ChkScanWritable" Content="可写" Margin="0,0,10,4"
+                                  Foreground="{StaticResource CeMutedText}"/>
+                        <CheckBox x:Name="ChkScanPrivate" Content="Private" Margin="0,0,10,4"
+                                  Foreground="{StaticResource CeMutedText}"/>
+                        <CheckBox x:Name="ChkScanImage" Content="Image" Margin="0,0,10,4"
+                                  Foreground="{StaticResource CeMutedText}"/>
+                    </WrapPanel>
+
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="6"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -161,36 +177,40 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <Button x:Name="BtnScan" Grid.Row="0" Grid.Column="0" Content="新扫描"
-                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0,0,0,6"
                                 Click="BtnScan_Click"
                                 ctrl:HelpTooltipBehavior.HelpTitle="新扫描"
                                 ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.NewScan}"/>
                         <Button x:Name="BtnNextScan" Grid.Row="0" Grid.Column="2" Content="下一扫"
-                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0,0,0,6"
                                 Click="BtnNextScan_Click"
                                 ctrl:HelpTooltipBehavior.HelpTitle="下一扫"
                                 ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.NextScan}"/>
                         <Button x:Name="BtnUndoScan" Grid.Row="1" Grid.Column="0" Content="撤销扫描"
-                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0"
                                 Click="BtnUndoScan_Click"
                                 ctrl:HelpTooltipBehavior.HelpTitle="撤销扫描"
                                 ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.UndoScan}"/>
                         <Button x:Name="BtnEncScan" Grid.Row="1" Grid.Column="2" Content="加密扫描"
-                                Style="{StaticResource CeScanButtonStyle}" Margin="0,2"
+                                Style="{StaticResource CeScanButtonStyle}" Margin="0"
                                 Click="BtnEncScan_Click"
                                 ctrl:HelpTooltipBehavior.HelpTitle="加密扫描"
                                 ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.EncScan}"/>
                     </Grid>
 
-                    <Button x:Name="BtnCancelScan" DockPanel.Dock="Top" Content="取消扫描" Margin="0,4,0,0"
+                    <Button x:Name="BtnCancelScan" DockPanel.Dock="Top" Content="取消扫描" Margin="0,6,0,0"
                             Style="{StaticResource CeToolbarButtonStyle}"
+                            HorizontalAlignment="Stretch"
                             Click="BtnCancelScan_Click"
                             ctrl:HelpTooltipBehavior.HelpTitle="取消扫描"
                             ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.CancelScan}"/>
-                    <ProgressBar x:Name="ScanProgress" DockPanel.Dock="Top" Height="16" Margin="0,8,0,4"
+                    <ProgressBar x:Name="ScanProgress" DockPanel.Dock="Top" Height="14" Margin="0,8,0,4"
                                  Minimum="0" Maximum="100" Foreground="{StaticResource CeAccent}"/>
-                    <TextBlock x:Name="TxtScanStatus" DockPanel.Dock="Top" TextWrapping="Wrap"
+                    <TextBlock x:Name="TxtScanStatus" DockPanel.Dock="Bottom" TextWrapping="Wrap"
+                               Margin="0,4,0,0"
                                Foreground="{StaticResource CeMutedText}"/>
+                    <!-- 占位：避免状态行被 LastChildFill 撑高把表单区扯乱 -->
+                    <Border Background="Transparent"/>
                 </DockPanel>
                 </Border>
 
@@ -242,6 +262,15 @@
                             </DataGridTextColumn>
                             <DataGridTextColumn Header="数值" Binding="{Binding ValueText, UpdateSourceTrigger=PropertyChanged}" Width="72" MinWidth="56"/>
                             <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="56" MinWidth="44" IsReadOnly="True"/>
+                            <DataGridTextColumn Header="模块" Binding="{Binding ModuleName}" Width="90" MinWidth="60" IsReadOnly="True">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip" Value="{Binding ModuleName}"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="偏移" Binding="{Binding ModuleOffsetHex}" Width="72" MinWidth="48" IsReadOnly="True"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

@@ -16,9 +16,12 @@ BreakpointManager& BreakpointManager::Instance() {
 
 static DWORD GetAccessType(GME_BpAccess access) {
     switch (access) {
-    case GME_BP_ACCESS_WRITE: return 1;
-    case GME_BP_ACCESS_READWRITE: return 3;
-    default: return 0;
+    case GME_BP_ACCESS_WRITE: return 1;      // DR7: write
+    case GME_BP_ACCESS_READWRITE: return 3;  // DR7: read/write
+    case GME_BP_ACCESS_READ:
+        // x86 硬件断点无纯 read；映射为 read/write，避免 type=0（执行断点）
+        return 3;
+    default: return 3;
     }
 }
 

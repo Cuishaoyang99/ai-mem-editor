@@ -198,6 +198,56 @@ bool ProcessManager::QueryAddressInfo(GME_UINT64 addr, char* moduleName, DWORD n
     return protect != nullptr || (moduleName != nullptr && moduleOffset != nullptr);
 }
 
+namespace {
+
+bool IsSystemModulePathA(const char* path) {
+    if (!path || !path[0]) return false;
+    std::string lower(path);
+    for (auto& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (c == '/') c = '\\';
+    }
+    return lower.find("\\windows\\system32\\") != std::string::npos ||
+           lower.find("\\windows\\syswow64\\") != std::string::npos ||
+           lower.find("\\windows\\winsxs\\") != std::string::npos ||
+           lower.find("\\windows\\systemapps\\") != std::string::npos;
+}
+
+} // namespace
+
+bool ProcessManager::EnumerateModules(GME_ModuleInfo* buffer, DWORD capacity, DWORD* outCount) {
+    if (!buffer || !outCount) return false;
+    *outCount = 0;
+    if (!processHandle_) {
+        SetLastErrorMsg("Not attached to process");
+        return false;
+    }
+
+    HMODULE modules[1024];
+    DWORD needed = 0;
+    if (!EnumProcessModulesEx(processHandle_, modules, sizeof(modules), &needed, LIST_MODULES_ALL)) {
+        SetLastErrorMsg("EnumProcessModulesEx failed");
+        return false;
+    }
+    DWORD count = needed / sizeof(HMODULE);
+    for (DWORD i = 0; i < count && *outCount < capacity; ++i) {
+        MODULEINFO mi{};
+        if (!GetModuleInformation(processHandle_, modules[i], &mi, sizeof(mi)))
+            continue;
+        GME_ModuleInfo& info = buffer[(*outCount)++];
+        memset(&info, 0, sizeof(info));
+        GetModuleBaseNameA(processHandle_, modules[i], info.name, GME_MAX_MODULE_NAME);
+        info.base = reinterpret_cast<GME_UINT64>(mi.lpBaseOfDll);
+        info.size = mi.SizeOfImage;
+        char path[MAX_PATH]{};
+        if (GetModuleFileNameExA(processHandle_, modules[i], path, MAX_PATH))
+            info.isSystem = IsSystemModulePathA(path) ? TRUE : FALSE;
+        else
+            info.isSystem = FALSE;
+    }
+    return true;
+}
+
 bool ProcessManager::EnumerateProcesses(GME_ProcessInfo* buffer, DWORD capacity, DWORD* outCount) {
     if (!buffer || !outCount) return false;
     *outCount = 0;

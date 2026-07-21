@@ -22,8 +22,11 @@ public sealed class InstructionHitAnalysis
 
 public static class InstructionHitAnalyzer
 {
+    // [reg], [reg+0xN], [reg-0xN], [reg+reg*scale+0xN]
     private static readonly Regex MemOperandRegex = new(
-        @"\[(?<base>[a-zA-Z0-9]+)(?:\s*\+\s*(?<disp>0x[0-9A-Fa-f]+))?\]",
+        @"\[(?<base>[a-zA-Z][a-zA-Z0-9]*)" +
+        @"(?:\s*\+\s*(?<index>[a-zA-Z][a-zA-Z0-9]*)(?:\s*\*\s*(?<scale>[1248]))?)?" +
+        @"(?:\s*(?<sign>[+\-])\s*(?<disp>0x[0-9A-Fa-f]+|\d+))?\]",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex RipLineRegex = new(
@@ -38,7 +41,8 @@ public static class InstructionHitAnalyzer
         var insnLine = FindRipLine(hit);
         if (string.IsNullOrWhiteSpace(insnLine))
         {
-            result.Reason = "无法解析 RIP 处反汇编";
+            result.Verdict = "parse_failed";
+            result.Reason = "无法解析 RIP 处反汇编 | next=pointer_scan_dual_snapshot";
             return result;
         }
 
@@ -46,19 +50,16 @@ public static class InstructionHitAnalyzer
         var memMatches = MemOperandRegex.Matches(insnLine).Cast<Match>().ToList();
         if (memMatches.Count == 0)
         {
-            result.Reason = "命中指令无内存操作数";
+            result.Verdict = "parse_failed";
+            result.Reason = "命中指令无内存操作数 | next=pointer_scan_dual_snapshot";
             return result;
         }
 
+        InstructionHitAnalysis? stackHit = null;
         foreach (var m in memMatches)
         {
-            var baseReg = m.Groups["base"].Value;
-            if (baseReg.Equals("rip", StringComparison.OrdinalIgnoreCase)) continue;
-
-            var disp = ParseDisp(m.Groups["disp"].Value);
-            if (!TryGetRegister(hit, baseReg, out var baseVal)) continue;
-
-            var memAddr = baseVal + disp;
+            if (!TryResolveMemOperand(hit, m, out var baseReg, out var baseVal, out var disp, out var memAddr))
+                continue;
             if (!AddressMatchesWatch(memAddr, watchAddress, 8)) continue;
 
             result.BaseRegister = baseReg;
@@ -67,8 +68,17 @@ public static class InstructionHitAnalyzer
 
             if (StackPointerFilter.IsLikelyStackPointer(baseVal, hit))
             {
-                result.Verdict = "stack_filtered";
-                result.Reason = $"上级指针 {baseReg}=0x{baseVal:X} 疑似栈地址，已丢弃";
+                stackHit = new InstructionHitAnalysis
+                {
+                    WatchAddress = watchAddress,
+                    Disasm = insnLine,
+                    BaseRegister = baseReg,
+                    FieldOffset = disp,
+                    ParentPointer = baseVal,
+                    CallChainSummary = result.CallChainSummary,
+                    Verdict = "stack_filtered",
+                    Reason = $"上级指针 {baseReg}=0x{baseVal:X} 疑似栈地址，已丢弃 | next=trace_access_chain_step 或 pointer_scan_dual_snapshot"
+                };
                 continue;
             }
 
@@ -89,7 +99,11 @@ public static class InstructionHitAnalyzer
             return result;
         }
 
-        result.Reason = "未找到与监控地址匹配的 [reg+disp] 操作数";
+        if (stackHit != null)
+            return stackHit;
+
+        result.Verdict = "parse_failed";
+        result.Reason = "未找到与监控地址匹配的内存操作数 | next=pointer_scan_dual_snapshot";
         return result;
     }
 
@@ -101,35 +115,28 @@ public static class InstructionHitAnalyzer
         var insnLine = FindRipLine(hit);
         if (string.IsNullOrWhiteSpace(insnLine))
         {
-            result.Reason = "无法解析 RIP 处反汇编";
+            result.Verdict = "parse_failed";
+            result.Reason = "无法解析 RIP 处反汇编 | next=pointer_scan_dual_snapshot";
             return result;
         }
 
         result.Disasm = insnLine;
 
-        // mov [reg+disp], src — 写入 display
         foreach (Match m in MemOperandRegex.Matches(insnLine))
         {
-            var baseReg = m.Groups["base"].Value;
-            if (baseReg.Equals("rip", StringComparison.OrdinalIgnoreCase)) continue;
-            var disp = ParseDisp(m.Groups["disp"].Value);
-            if (!TryGetRegister(hit, baseReg, out var baseVal)) continue;
-            if (!AddressMatchesWatch(baseVal + disp, displayAddress, 8)) continue;
+            if (!TryResolveMemOperand(hit, m, out _, out var baseVal, out var disp, out var memAddr))
+                continue;
+            if (!AddressMatchesWatch(memAddr, displayAddress, 8)) continue;
 
-            // 源可能是寄存器值或 [reg2+disp2]
             var srcMatch = Regex.Match(insnLine, @",\s*(?<src>.+)$", RegexOptions.IgnoreCase);
             if (srcMatch.Success)
             {
                 var src = srcMatch.Groups["src"].Value.Trim();
                 var srcMem = MemOperandRegex.Match(src);
-                if (srcMem.Success)
-                {
-                    var srcBase = srcMem.Groups["base"].Value;
-                    var srcDisp = ParseDisp(srcMem.Groups["disp"].Value);
-                    if (TryGetRegister(hit, srcBase, out var srcBaseVal))
-                        result.CandidateSource = srcBaseVal + srcDisp;
-                }
-                else if (TryGetRegister(hit, src, out var regVal))
+                if (srcMem.Success &&
+                    TryResolveMemOperand(hit, srcMem, out _, out _, out _, out var srcAddr))
+                    result.CandidateSource = srcAddr;
+                else if (TryGetRegister(hit, StripSizePrefix(src), out var regVal))
                     result.CandidateSource = regVal;
             }
 
@@ -139,11 +146,13 @@ public static class InstructionHitAnalyzer
             result.Ok = true;
             result.Verdict = "display_candidate";
             result.ParentPointer = result.CandidateSource.Value;
+            result.FieldOffset = disp;
             result.Reason = $"显示写入指令：{insnLine.Trim()} → 候选源 0x{result.CandidateSource:X}";
             return result;
         }
 
-        result.Reason = "未识别写入显示地址的 mov 指令";
+        result.Verdict = "parse_failed";
+        result.Reason = "未识别写入显示地址的 mov 指令 | next=pointer_scan_dual_snapshot";
         return result;
     }
 
@@ -154,7 +163,7 @@ public static class InstructionHitAnalyzer
             $"verdict={a.Verdict} | watch=0x{a.WatchAddress:X}",
             $"disasm={a.Disasm}"
         };
-        if (a.FieldOffset != 0)
+        if (a.FieldOffset != 0 || a.Verdict is "level_recorded" or "static_root")
             lines.Add($"field_offset=0x{a.FieldOffset:X}");
         if (a.ParentPointer != 0)
             lines.Add($"parent_pointer=0x{a.ParentPointer:X} | base_reg={a.BaseRegister}");
@@ -168,10 +177,62 @@ public static class InstructionHitAnalyzer
         return string.Join('\n', lines);
     }
 
+    private static bool TryResolveMemOperand(
+        GmeBpHitInfo hit, Match m,
+        out string baseReg, out ulong baseVal, out ulong disp, out ulong memAddr)
+    {
+        baseReg = m.Groups["base"].Value;
+        baseVal = 0;
+        disp = 0;
+        memAddr = 0;
+        if (baseReg.Equals("rip", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!TryGetRegister(hit, baseReg, out baseVal)) return false;
+
+        var signedDisp = ParseSignedDisp(m.Groups["sign"].Value, m.Groups["disp"].Value);
+        disp = (ulong)signedDisp;
+        // 负位移时 FieldOffset 存绝对值语义：用补码低位展示；父指针仍用 baseVal
+        if (signedDisp < 0)
+            disp = (ulong)(-signedDisp);
+
+        memAddr = baseVal;
+        if (m.Groups["index"].Success)
+        {
+            var indexReg = m.Groups["index"].Value;
+            if (!TryGetRegister(hit, indexReg, out var indexVal)) return false;
+            var scale = m.Groups["scale"].Success && int.TryParse(m.Groups["scale"].Value, out var sc) ? sc : 1;
+            memAddr += indexVal * (ulong)scale;
+            // 带 index 时父指针取 base，offset 用有效位移（含 scale 贡献难以单独表示）
+        }
+
+        if (signedDisp >= 0)
+            memAddr += (ulong)signedDisp;
+        else
+            memAddr -= (ulong)(-signedDisp);
+
+        // 无 index 时 Parent 为 base；有 index 时仍报 base 为上级结构指针（常见 [rbx+rcx*8+off]）
+        return true;
+    }
+
+    private static long ParseSignedDisp(string sign, string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return 0;
+        long mag;
+        if (raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!ulong.TryParse(raw[2..], System.Globalization.NumberStyles.HexNumber, null, out var hv))
+                return 0;
+            mag = (long)hv;
+        }
+        else if (!long.TryParse(raw, out mag))
+            return 0;
+        return sign == "-" ? -mag : mag;
+    }
+
     private static string FindRipLine(GmeBpHitInfo hit)
     {
         var ripHex = hit.Rip.ToString("X");
-        foreach (var line in hit.GetDisasmLines())
+        var lines = hit.GetDisasmLines();
+        foreach (var line in lines)
         {
             var m = RipLineRegex.Match(line.Trim());
             if (!m.Success) continue;
@@ -179,19 +240,35 @@ public static class InstructionHitAnalyzer
                 m.Groups["rip"].Value.EndsWith(ripHex, StringComparison.OrdinalIgnoreCase))
                 return m.Groups["insn"].Value;
         }
-        var lines = hit.GetDisasmLines();
+        // 优先含内存操作数的行，避免误用无关首行
+        foreach (var line in lines)
+        {
+            if (line.Contains('[') && MemOperandRegex.IsMatch(line))
+            {
+                var m = RipLineRegex.Match(line.Trim());
+                return m.Success ? m.Groups["insn"].Value : line;
+            }
+        }
         return lines.Length > 0 ? lines[0] : "";
     }
-
-    private static ulong ParseDisp(string s) =>
-        string.IsNullOrWhiteSpace(s) ? 0 :
-        ulong.TryParse(s.Replace("0x", ""), System.Globalization.NumberStyles.HexNumber, null, out var v) ? v : 0;
 
     private static bool AddressMatchesWatch(ulong memAddr, ulong watch, int sizeBytes)
     {
         if (memAddr == watch) return true;
         if (sizeBytes >= 8 && memAddr <= watch && watch < memAddr + (ulong)sizeBytes) return true;
+        if (sizeBytes >= 4 && memAddr <= watch && watch < memAddr + (ulong)sizeBytes) return true;
         return false;
+    }
+
+    private static string StripSizePrefix(string src)
+    {
+        src = src.Trim();
+        foreach (var p in new[] { "qword ptr", "dword ptr", "word ptr", "byte ptr", "xmmword ptr" })
+        {
+            if (src.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                src = src[p.Length..].Trim();
+        }
+        return src.Split(',')[0].Trim();
     }
 
     private static bool TryGetRegister(GmeBpHitInfo hit, string name, out ulong value)

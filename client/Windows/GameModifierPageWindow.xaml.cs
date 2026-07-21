@@ -28,6 +28,7 @@ public partial class GameModifierPageWindow : Window
         Title = profile.DisplayName;
         TxtTitle.Text = profile.DisplayName;
         ReloadMods();
+        ReloadModPacks();
         UpdateAttachHint();
     }
 
@@ -39,6 +40,7 @@ public partial class GameModifierPageWindow : Window
         Title = profile.DisplayName;
         TxtTitle.Text = profile.DisplayName;
         ReloadMods();
+        ReloadModPacks();
         UpdateAttachHint();
     }
 
@@ -507,6 +509,65 @@ public partial class GameModifierPageWindow : Window
         Persist();
         if (mod.Enabled && mod.IsAnyHookMod)
             _ = TryApplyModAsync(mod, showDisabled: false);
+    }
+
+    private void ReloadModPacks()
+    {
+        if (string.IsNullOrWhiteSpace(_profile.ProcessName)) return;
+        var packs = GameDataStore.LoadModPacks(_profile.ProcessName);
+        CmbModPacks.ItemsSource = packs;
+        if (packs.Count > 0)
+            CmbModPacks.SelectedIndex = 0;
+    }
+
+    private ModPackEntry? SelectedPack =>
+        CmbModPacks.SelectedItem as ModPackEntry;
+
+    private void CmbModPacks_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
+
+    private void BtnCreatePack_Click(object sender, RoutedEventArgs e)
+    {
+        _profile.Mods ??= [];
+        var dlg = new ModPackEditDialog(_profile.Mods) { Owner = this };
+        if (dlg.ShowDialog() != true || dlg.Result == null) return;
+        var packs = GameDataStore.LoadModPacks(_profile.ProcessName);
+        packs.Add(dlg.Result);
+        GameDataStore.SaveModPacks(_profile.ProcessName, packs);
+        ReloadModPacks();
+        TxtStatus.Text = $"已创建修改包「{dlg.Result.Name}」";
+    }
+
+    private void BtnEnablePack_Click(object sender, RoutedEventArgs e) => SetPackEnabled(true);
+
+    private void BtnDisablePack_Click(object sender, RoutedEventArgs e) => SetPackEnabled(false);
+
+    private void SetPackEnabled(bool enabled)
+    {
+        var pack = SelectedPack;
+        if (pack == null)
+        {
+            TxtStatus.Text = "请先选择修改包";
+            return;
+        }
+        var idSet = pack.ModIds.ToHashSet(StringComparer.Ordinal);
+        var changed = 0;
+        foreach (var mod in _mods)
+        {
+            if (!idSet.Contains(mod.Id)) continue;
+            mod.Enabled = enabled;
+            changed++;
+            if (enabled)
+                _ = TryApplyModAsync(mod, showDisabled: true);
+        }
+        if (changed == 0)
+        {
+            TxtStatus.Text = $"修改包「{pack.Name}」中没有匹配的修改项";
+            return;
+        }
+        Persist();
+        TxtStatus.Text = enabled
+            ? $"已启用修改包「{pack.Name}」({changed} 项)"
+            : $"已禁用修改包「{pack.Name}」({changed} 项)";
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e) =>

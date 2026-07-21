@@ -51,7 +51,11 @@ public static class HeapTraceToolHandlers
             watch = explicitAddr;
 
         if (PointerChainTraceSession.LevelCount >= PointerChainTraceSession.MaxTraceDepth)
+        {
+            if (GmeNative.GME_IsDebugSessionActive())
+                GmeNative.GME_StopDebugSession();
             return "verdict=max_depth | 已达 7 层，请 pointer_scan_dual_snapshot 或 record_ai_experience";
+        }
 
         return SetAccessBreakpoint(watch, GmeBpAccess.ReadWrite, type, true,
             "请在游戏中触发金币读写（买东西/打怪/开背包），完成后调用 wait_breakpoint → analyze_breakpoint_hit");
@@ -114,12 +118,17 @@ public static class HeapTraceToolHandlers
             if (chain != null)
             {
                 PointerChainTraceSession.SetChain(chain);
+                if (GmeNative.GME_IsDebugSessionActive())
+                    GmeNative.GME_StopDebugSession();
                 sb.AppendLine($"pointer_chain={PointerChainBuilder.FormatChain(chain)}");
                 sb.AppendLine("next_action_json:");
                 sb.AppendLine(PointerChainBuilder.ToNextActionJson(chain, type));
                 sb.AppendLine("next_action=verify_pointer_chain_restart");
             }
         }
+
+        if (analysis.Verdict == "parse_failed" && GmeNative.GME_IsDebugSessionActive())
+            GmeNative.GME_StopDebugSession();
 
         return sb.ToString().TrimEnd();
     }
@@ -138,53 +147,114 @@ public static class HeapTraceToolHandlers
     public static async Task<string> VerifyCandidateAsync(JsonElement args, CancellationToken ct)
     {
         if (!TryParseAddr(args, "candidate_address", out var candidate))
-        {
-            if (!BreakpointSessionCache.TryGetLastHit(out _)) return "candidate_address 无效";
-            // use last analysis - skip
             return "candidate_address 无效";
-        }
 
         var type = ProfileResolveHelper.ParseValueType(GetStr(args, "value_type", "Double"));
         ulong proxy = 0;
         if (TryParseAddr(args, "proxy_address", out var p)) proxy = p;
-        else if (PointerChainTraceSession.TryGet(out _, out proxy, out _, out _)) { }
+        else if (PointerChainTraceSession.TryGet(out var heapTarget, out _, out _, out var role) &&
+                 role == "display_proxy")
+            proxy = heapTarget;
 
-        var buf = new byte[GmeNative.GME_GetValueTypeSize(type)];
-        if (!GmeNative.GME_ReadMemory(candidate, buf, (uint)buf.Length))
+        var size = GmeNative.GME_GetValueTypeSize(type);
+        var buf = new byte[size];
+        if (!GmeNative.GME_ReadMemory(candidate, buf, size))
             return "无法读取候选地址";
 
         var before = FormatBytes(buf, type);
+        var testValue = GetStr(args, "test_value");
+        if (string.IsNullOrWhiteSpace(testValue))
+            testValue = SuggestTestValue(before, type);
+
         var sb = new StringBuilder();
         sb.AppendLine($"candidate=0x{candidate:X} | proxy=0x{proxy:X} | value_before={before}");
-        sb.AppendLine("请先用 write_memory 修改 candidate，并多次刷新游戏 UI，然后设 user_confirmed=true 再调用本工具。");
 
         var confirmed = args.TryGetProperty("user_confirmed", out var uc) && uc.ValueKind == JsonValueKind.True;
-        if (!confirmed) return sb.ToString().TrimEnd();
+        if (!confirmed)
+        {
+            sb.AppendLine($"请 write_memory(candidate, {testValue}) 后刷新 UI，再以 user_confirmed=true、test_value={testValue} 调用本工具。");
+            return sb.ToString().TrimEnd();
+        }
 
-        var original = before;
-        for (var i = 0; i < 5; i++)
+        byte[] testBytes;
+        try { testBytes = GmeNative.ValueToBytes(type, testValue); }
+        catch { return sb + "\ntest_value 格式无效"; }
+
+        // 写入测试值并观察：保持=真实；恢复为 before=回弹中转；proxy 应同步
+        if (!GmeNative.GME_WriteMemory(candidate, testBytes, (uint)testBytes.Length))
+            return sb + $"\n写入测试值失败: {GmeNative.GetLastError()}";
+
+        var held = 0;
+        var bounced = 0;
+        string? lastCand = null;
+        string? lastProxy = null;
+        for (var i = 0; i < 6; i++)
         {
             ct.ThrowIfCancellationRequested();
-            await Task.Delay(400, ct).ConfigureAwait(false);
-            if (!GmeNative.GME_ReadMemory(candidate, buf, (uint)buf.Length)) continue;
-            var now = FormatBytes(buf, type);
-            if (proxy != 0 && GmeNative.GME_ReadMemory(proxy, new byte[buf.Length], (uint)buf.Length))
+            await Task.Delay(350, ct).ConfigureAwait(false);
+            if (!GmeNative.GME_ReadMemory(candidate, buf, size)) continue;
+            lastCand = FormatBytes(buf, type);
+            if (ValuesEqual(lastCand, testValue, type)) held++;
+            if (ValuesEqual(lastCand, before, type)) bounced++;
+
+            if (proxy != 0)
             {
-                var proxyBuf = new byte[buf.Length];
-                GmeNative.GME_ReadMemory(proxy, proxyBuf, (uint)proxyBuf.Length);
-            }
-            if (now != original && now != before)
-            {
-                sb.AppendLine($"verdict=bounced | value_now={now} → 中转地址，next=trace_access_chain_step @ 0x{candidate:X}");
-                PointerChainTraceSession.SetCurrentWatch(candidate);
-                return sb.ToString().TrimEnd();
+                var proxyBuf = new byte[size];
+                if (GmeNative.GME_ReadMemory(proxy, proxyBuf, size))
+                    lastProxy = FormatBytes(proxyBuf, type);
             }
         }
 
-        PointerChainTraceSession.SetConfirmedReal(candidate);
-        sb.AppendLine("verdict=real_confirmed | 候选地址未回弹，视为真实堆地址");
-        sb.AppendLine("next_action=trace_access_chain_step（对真实地址做访问断点逐层回溯）");
+        // 还原原值，避免污染游戏
+        try
+        {
+            var restore = GmeNative.ValueToBytes(type, before);
+            GmeNative.GME_WriteMemory(candidate, restore, (uint)restore.Length);
+        }
+        catch { /* ignore */ }
+
+        sb.AppendLine($"test_value={testValue} | held_samples={held}/6 | bounced_samples={bounced}/6 | last={lastCand}");
+        if (proxy != 0)
+            sb.AppendLine($"proxy_last={lastProxy}");
+
+        if (bounced >= 3 && held <= 1)
+        {
+            sb.AppendLine($"verdict=bounced | 写入后回弹为原值 → 中转地址");
+            sb.AppendLine($"next_action=start_display_trace 或对 0x{candidate:X} 再写断点找上游");
+            return sb.ToString().TrimEnd();
+        }
+
+        if (held >= 3)
+        {
+            var proxySynced = proxy == 0 ||
+                              (lastProxy != null && ValuesEqual(lastProxy, testValue, type));
+            PointerChainTraceSession.SetConfirmedReal(candidate);
+            sb.AppendLine(proxySynced
+                ? "verdict=real_confirmed | 测试值保持" + (proxy != 0 ? "且 proxy 同步" : "")
+                : "verdict=real_confirmed | 测试值保持（proxy 未同步，仍可作为真实堆继续溯源）");
+            sb.AppendLine("next_action=trace_access_chain_step");
+            return sb.ToString().TrimEnd();
+        }
+
+        sb.AppendLine("verdict=inconclusive | 数值在波动，请换更大差异的 test_value 或暂停游戏后再试");
+        sb.AppendLine("next_action=verify_candidate(user_confirmed=true) 或 start_display_trace");
         return sb.ToString().TrimEnd();
+    }
+
+    private static string SuggestTestValue(string before, GmeValueType type) => type switch
+    {
+        GmeValueType.Float or GmeValueType.Double =>
+            double.TryParse(before, out var d) ? (d + 12345).ToString("G") : "99999",
+        _ => long.TryParse(before, out var n) ? (n + 12345).ToString() : "99999"
+    };
+
+    private static bool ValuesEqual(string a, string b, GmeValueType type)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        if (type is GmeValueType.Float or GmeValueType.Double &&
+            double.TryParse(a, out var da) && double.TryParse(b, out var db))
+            return Math.Abs(da - db) < 1e-4;
+        return false;
     }
 
     public static string VerifyPointerChainRestart(JsonElement args)
@@ -234,11 +304,14 @@ public static class HeapTraceToolHandlers
         if (!okB) return msgB;
         if (stable.Count == 0) return msgB + "\nverdict=no_stable_chain";
 
+        var purpose = GetStr(args, "user_goal", GetStr(args, "category", "heap_dual_snapshot"));
+        var ranked = PointerScanService.RankTopN(stable, 10, null, purpose);
         var sb = new StringBuilder(msgB + "\n");
-        foreach (var c in stable.Take(5))
-            sb.AppendLine($"{c.ChainText} {c.OffsetsText}");
+        foreach (var r in ranked)
+            sb.AppendLine($"[score={r.Score}] {r.Info.ChainText} {r.Info.OffsetsText}");
+        var top = ranked.Count > 0 ? ranked[0].Info : stable[0];
 
-        if (PointerScanCompareService.TryBuildMod(stable[0],
+        if (PointerScanCompareService.TryBuildMod(top,
                 ProfileResolveHelper.ParseValueType(GetStr(args, "value_type", "Float")), out var mod))
         {
             var draft = new PointerChainDraft

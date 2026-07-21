@@ -80,6 +80,15 @@
 
         </StackPanel>
 
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="修改包:" VerticalAlignment="Center" FontSize="12"/>
+            <ComboBox x:Name="CmbModPacks" Width="140" Margin="6,0,6,0" FontSize="12"
+                      DisplayMemberPath="Name" SelectionChanged="CmbModPacks_SelectionChanged"/>
+            <Button Content="新建包" Width="56" Padding="4,2" FontSize="11" Margin="0,0,4,0" Click="BtnCreatePack_Click"/>
+            <Button Content="启用包" Width="56" Padding="4,2" FontSize="11" Margin="0,0,4,0" Click="BtnEnablePack_Click"/>
+            <Button Content="禁用包" Width="56" Padding="4,2" FontSize="11" Click="BtnDisablePack_Click"/>
+        </StackPanel>
+
         <Border DockPanel.Dock="Bottom" BorderBrush="#ACA899" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,8,0,0">
 
             <TextBlock x:Name="TxtStatus" Foreground="#006600" TextWrapping="Wrap" FontSize="12"/>

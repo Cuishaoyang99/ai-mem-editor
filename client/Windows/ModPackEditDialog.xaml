@@ -1,0 +1,23 @@
+<Window x:Class="GameMemTool.Windows.ModPackEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="新建修改包" Height="360" Width="360" MinWidth="320"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="包名称:" Margin="0,0,0,4"/>
+        <TextBox x:Name="TxtPackName" Grid.Row="1" Margin="0,0,0,8"/>
+        <GroupBox Grid.Row="2" Header="包含修改项" Padding="6">
+            <ListBox x:Name="LstMods" SelectionMode="Multiple"/>
+        </GroupBox>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="确定" Width="72" Margin="0,0,8,0" IsDefault="True" Click="BtnOk_Click"/>
+            <Button Content="取消" Width="72" IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>

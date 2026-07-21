@@ -36,18 +36,32 @@ bool MemoryScanner::IsReadableRegion(const MEMORY_BASIC_INFORMATION& mbi) const 
 
 bool MemoryScanner::CompareValue(GME_ValueType type, const void* mem, const void* target) const {
     const bool truncated = (scanFlags_ & GME_SCAN_FLAG_TRUNCATED) != 0;
+    const bool cmpGt = (scanFlags_ & GME_SCAN_FLAG_COMPARE_GT) != 0;
+    const bool cmpLt = (scanFlags_ & GME_SCAN_FLAG_COMPARE_LT) != 0;
+
+    auto rel = [&](auto a, auto b) -> bool {
+        if (cmpGt) return a > b;
+        if (cmpLt) return a < b;
+        return a == b;
+    };
+
     switch (type) {
     case GME_TYPE_BYTE:
-        return *static_cast<const unsigned char*>(mem) == *static_cast<const unsigned char*>(target);
+        return rel(*static_cast<const unsigned char*>(mem), *static_cast<const unsigned char*>(target));
     case GME_TYPE_INT16:
-        return *static_cast<const short*>(mem) == *static_cast<const short*>(target);
+        return rel(*static_cast<const short*>(mem), *static_cast<const short*>(target));
     case GME_TYPE_INT32:
-        return *static_cast<const int*>(mem) == *static_cast<const int*>(target);
+        return rel(*static_cast<const int*>(mem), *static_cast<const int*>(target));
     case GME_TYPE_INT64:
-        return *static_cast<const long long*>(mem) == *static_cast<const long long*>(target);
+        return rel(*static_cast<const long long*>(mem), *static_cast<const long long*>(target));
     case GME_TYPE_FLOAT: {
         const float a = *static_cast<const float*>(mem);
         const float b = *static_cast<const float*>(target);
+        if (cmpGt || cmpLt) {
+            if (truncated)
+                return rel(static_cast<int>(a), static_cast<int>(b));
+            return rel(a, b);
+        }
         if (truncated)
             return static_cast<int>(a) == static_cast<int>(b);
         return std::fabs(a - b) < 0.0001f;
@@ -55,6 +69,11 @@ bool MemoryScanner::CompareValue(GME_ValueType type, const void* mem, const void
     case GME_TYPE_DOUBLE: {
         const double a = *static_cast<const double*>(mem);
         const double b = *static_cast<const double*>(target);
+        if (cmpGt || cmpLt) {
+            if (truncated)
+                return rel(static_cast<int>(a), static_cast<int>(b));
+            return rel(a, b);
+        }
         if (truncated)
             return static_cast<int>(a) == static_cast<int>(b);
         return std::fabs(a - b) < 0.0000001;
@@ -114,6 +133,7 @@ void MemoryScanner::FillScanResult(const ScanCandidate& c, GME_ScanResult* out) 
     memcpy(out->value.raw, c.raw, 8);
     out->encRuleId = c.encRuleId;
     strncpy_s(out->note, c.note, _TRUNCATE);
+    ProcessManager::Instance().QueryModuleInfo(c.address, out->moduleName, GME_MAX_MODULE_NAME, &out->moduleOffset);
 }
 
 DWORD MemoryScanner::GetResultCount() const {
@@ -362,19 +382,36 @@ void MemoryScanner::ScanThreadExact(GME_ValueType type, const void* value, DWORD
     DWORD vsize = GetValueSize(type);
     std::vector<ScanCandidate> local;
     local.reserve(4096);
-    regionCache_.Build(pm.GetHandle());
+    regionCache_.Build(pm.GetHandle(), scanFlags_);
 
     const int targetInt32 = (type == GME_TYPE_INT32 || type == GME_TYPE_ALL)
         ? *static_cast<const int*>(value) : 0;
     const ScanAllTargets allTargets = (type == GME_TYPE_ALL)
         ? BuildScanAllTargets(targetInt32) : ScanAllTargets{};
     const bool truncated = (scanFlags_ & GME_SCAN_FLAG_TRUNCATED) != 0;
+    const bool cmpRel = (scanFlags_ & (GME_SCAN_FLAG_COMPARE_GT | GME_SCAN_FLAG_COMPARE_LT)) != 0;
     const size_t maxResults = maxResultLimit_;
 
     ScanReadableBlocksParallel(pm.GetHandle(), regionCache_,
         [&](GME_UINT64 blockBase, const unsigned char* data, SIZE_T size,
             std::vector<ScanCandidate>& tl, size_t cap) {
             if (tl.size() >= cap) return;
+            if (cmpRel || (type != GME_TYPE_ALL && type != GME_TYPE_INT32 && type != GME_TYPE_FLOAT && type != GME_TYPE_DOUBLE)) {
+                for (SIZE_T off = 0; off + vsize <= size; off += vsize) {
+                    if (CompareValue(type, data + off, value)) {
+                        ScanCandidate c{};
+                        c.address = blockBase + off;
+                        c.valueType = type;
+                        memcpy(c.raw, data + off, vsize);
+                        strncpy_s(c.note, cmpRel
+                            ? ((scanFlags_ & GME_SCAN_FLAG_COMPARE_GT) ? "gt" : "lt")
+                            : "exact", _TRUNCATE);
+                        tl.push_back(c);
+                        if (tl.size() >= cap) return;
+                    }
+                }
+                return;
+            }
             if (type == GME_TYPE_ALL) {
                 ScanExactAllTypesInBuffer(data, size, blockBase, allTargets, tl, cap, scanFlags_);
             } else if (type == GME_TYPE_INT32) {
@@ -393,18 +430,6 @@ void MemoryScanner::ScanThreadExact(GME_ValueType type, const void* value, DWORD
                 } else {
                     ScanExactDoubleInBuffer(data, size, blockBase, *static_cast<const double*>(value), tl, cap);
                 }
-            } else {
-                for (SIZE_T off = 0; off + vsize <= size; off += vsize) {
-                    if (CompareValue(type, data + off, value)) {
-                        ScanCandidate c{};
-                        c.address = blockBase + off;
-                        c.valueType = type;
-                        memcpy(c.raw, data + off, vsize);
-                        strncpy_s(c.note, "exact", _TRUNCATE);
-                        tl.push_back(c);
-                        if (tl.size() >= cap) return;
-                    }
-                }
             }
         },
         local, maxResults, cancelScan_, scanProgress_);
@@ -421,7 +446,7 @@ void MemoryScanner::ScanThreadString(GME_ValueType type, std::vector<unsigned ch
     auto& pm = ProcessManager::Instance();
     std::vector<ScanCandidate> local;
     local.reserve(4096);
-    regionCache_.Build(pm.GetHandle());
+    regionCache_.Build(pm.GetHandle(), scanFlags_);
     const size_t maxResults = maxResultLimit_;
 
     ScanReadableBlocksParallel(pm.GetHandle(), regionCache_,
@@ -535,7 +560,7 @@ void MemoryScanner::ScanThreadEncrypted(GME_ValueType type, const void* value, D
     GME_UINT64 maxAddr = reinterpret_cast<GME_UINT64>(si.lpMaximumApplicationAddress);
     GME_UINT64 total = maxAddr - addr;
     GME_UINT64 scanned = 0;
-    regionCache_.Build(pm.GetHandle());
+    regionCache_.Build(pm.GetHandle(), scanFlags_);
     const size_t maxResults = maxResultLimit_;
 
     ScanReadableBlocksParallel(pm.GetHandle(), regionCache_,
@@ -575,7 +600,7 @@ void MemoryScanner::ScanThreadFuzzyFirst(GME_ValueType type) {
     auto& pm = ProcessManager::Instance();
     std::vector<ScanCandidate> local;
     local.reserve(100000);
-    regionCache_.Build(pm.GetHandle());
+    regionCache_.Build(pm.GetHandle(), scanFlags_);
     const size_t maxResults = kMaxFuzzyResults;
 
     ScanReadableBlocksParallel(pm.GetHandle(), regionCache_,

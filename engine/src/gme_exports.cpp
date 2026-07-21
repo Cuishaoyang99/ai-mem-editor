@@ -69,6 +69,10 @@ GME_EXPORT BOOL GME_CALL GME_QueryAddressInfo(GME_UINT64 addr, char* moduleName,
     return gme::ProcessManager::Instance().QueryAddressInfo(addr, moduleName, nameSize, moduleOffset, protect) ? TRUE : FALSE;
 }
 
+GME_EXPORT BOOL GME_CALL GME_EnumModules(GME_ModuleInfo* buffer, DWORD capacity, DWORD* outCount) {
+    return gme::ProcessManager::Instance().EnumerateModules(buffer, capacity, outCount) ? TRUE : FALSE;
+}
+
 GME_EXPORT BOOL GME_CALL GME_StartScan(GME_ScanMode mode, GME_ValueType type, const void* value, DWORD valueSize, DWORD encRules, DWORD scanFlags) {
     return gme::MemoryScanner::Instance().StartScan(mode, type, value, valueSize, encRules, scanFlags) ? TRUE : FALSE;
 }

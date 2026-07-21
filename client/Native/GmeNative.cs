@@ -30,7 +30,13 @@ public enum GmeScanMode : uint
 public enum GmeScanFlags : uint
 {
     None = 0,
-    Truncated = 0x00000001
+    Truncated = 0x00000001,
+    ExcludeSystemModules = 0x00000002,
+    Writable = 0x00000004,
+    Private = 0x00000008,
+    Image = 0x00000010,
+    CompareGreater = 0x00000020,
+    CompareLess = 0x00000040
 }
 
 public enum GmeFuzzyFilter : uint
@@ -41,6 +47,17 @@ public enum GmeFuzzyFilter : uint
     Increased = 3,
     Decreased = 4,
     All = 5
+}
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+public struct GmeModuleInfo
+{
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+    public string Name;
+    public ulong Base;
+    public ulong Size;
+    [MarshalAs(UnmanagedType.Bool)]
+    public bool IsSystem;
 }
 
 public enum GmeBpAccess : uint
@@ -148,6 +165,10 @@ public static class GmeNative
     [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GME_QueryAddressInfo(ulong addr, StringBuilder moduleName, uint nameSize, out ulong moduleOffset, out uint protect);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GME_EnumModules([Out] GmeModuleInfo[] buffer, uint capacity, out uint outCount);
 
     public static string FormatProtect(uint protect) => protect switch
     {

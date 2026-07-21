@@ -128,8 +128,23 @@ GME_EXPORT BOOL GME_CALL GME_WriteMemory(GME_UINT64 addr, const void* buf, DWORD
 GME_EXPORT BOOL GME_CALL GME_QueryModuleInfo(GME_UINT64 addr, char* moduleName, DWORD nameSize, GME_UINT64* moduleOffset);
 GME_EXPORT BOOL GME_CALL GME_QueryAddressInfo(GME_UINT64 addr, char* moduleName, DWORD nameSize, GME_UINT64* moduleOffset, DWORD* protect);
 
+typedef struct {
+    char name[GME_MAX_MODULE_NAME];
+    GME_UINT64 base;
+    GME_UINT64 size;
+    BOOL isSystem;
+} GME_ModuleInfo;
+
+GME_EXPORT BOOL GME_CALL GME_EnumModules(GME_ModuleInfo* buffer, DWORD capacity, DWORD* outCount);
+
 /* Scan flags */
-#define GME_SCAN_FLAG_TRUNCATED 0x00000001u
+#define GME_SCAN_FLAG_TRUNCATED              0x00000001u
+#define GME_SCAN_FLAG_EXCLUDE_SYSTEM_MODULES 0x00000002u
+#define GME_SCAN_FLAG_WRITABLE               0x00000004u
+#define GME_SCAN_FLAG_PRIVATE                0x00000008u
+#define GME_SCAN_FLAG_IMAGE                  0x00000010u
+#define GME_SCAN_FLAG_COMPARE_GT             0x00000020u
+#define GME_SCAN_FLAG_COMPARE_LT             0x00000040u
 
 /* Scan */
 GME_EXPORT BOOL GME_CALL GME_StartScan(GME_ScanMode mode, GME_ValueType type, const void* value, DWORD valueSize, DWORD encRules, DWORD scanFlags);

@@ -34,6 +34,7 @@ public:
     bool WriteMemory(GME_UINT64 addr, const void* buf, DWORD size);
     bool QueryModuleInfo(GME_UINT64 addr, char* moduleName, DWORD nameSize, GME_UINT64* moduleOffset);
     bool QueryAddressInfo(GME_UINT64 addr, char* moduleName, DWORD nameSize, GME_UINT64* moduleOffset, DWORD* protect);
+    bool EnumerateModules(GME_ModuleInfo* buffer, DWORD capacity, DWORD* outCount);
     bool EnumerateProcesses(GME_ProcessInfo* buffer, DWORD capacity, DWORD* outCount);
 
     bool SuspendTarget();

@@ -21,6 +21,12 @@
             <Button x:Name="BtnWriteValue" Content="写入选中值" Width="90" Margin="8,0,0,0" Click="BtnWriteValue_Click"
                     ctrl:HelpTooltipBehavior.HelpTitle="写入选中值"
                     ctrl:HelpTooltipBehavior.HelpText="{x:Static ht:HelpTexts.WriteValue}"/>
+            <TextBlock Text="Hex:" VerticalAlignment="Center" Margin="8,0,4,0"/>
+            <TextBox x:Name="TxtHexWrite" Width="180" FontFamily="Consolas" VerticalAlignment="Center"
+                     ToolTip="空格分隔十六进制，如 90 90 B8 01 00 00 00"/>
+            <Button x:Name="BtnWriteHex" Content="写入字节" Width="72" Margin="4,0,0,0" Click="BtnWriteHex_Click"/>
+            <Button x:Name="BtnStructPanel" Content="结构体" Width="56" Margin="4,0,0,0" Click="BtnStructPanel_Click"/>
+            <Button x:Name="BtnPatchEditor" Content="补丁" Width="44" Margin="4,0,0,0" Click="BtnPatchEditor_Click"/>
         </StackPanel>
         <TextBox x:Name="TxtHexView" FontFamily="Consolas" FontSize="12"
                  IsReadOnly="True" VerticalScrollBarVisibility="Auto"

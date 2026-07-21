@@ -41,9 +41,9 @@ public static class ModWorkflowCatalog
         Item("二、资源与经济", "无限金钱 / 金币 / 灵魂",
             "让金币、金钱或灵魂用不完，或随意改成想要的数量。",
             ["看游戏里当前金币是多少", "买或卖一件东西，让金币数量变化", "按 AI 提示操作即可"],
-            ["扫描当前金币数量", "你消费后再扫描，找到正确地址", "locate_stable_address 一次", "save_game_mod 保存锁定+改值（第二项 use_last_locate）"],
+            ["扫描当前金币数量", "你消费后再扫描，找到正确地址", "堆地址：init_heap_trace 指针链溯源", "save_game_mod(pointer) 保存锁定+改值"],
             AiWorkflowPlaybooks.BuildPrompt("infinite_gold", "无限金钱/金币",
-                "1) 确认金币 Float/Int，scan Exact。\n2) 消费/获得后 NextExact 缩小。\n3) locate 一次 → save_game_mod(toggle,continuous=true) + save_game_mod(value,use_last_locate)；禁止 save_address_to_mod 当稳定方案。")),
+                "1) 确认金币 Float/Int，scan Exact。\n2) write_memory 验证。\n3) 堆：init_heap_trace→CE 溯源→save pointer；模块内才 locate。禁止 save_address_to_mod 当稳定方案。")),
 
         Item("二、资源与经济", "无限物品 / 道具",
             "药水、弹药等消耗品使用后数量不减少。",
